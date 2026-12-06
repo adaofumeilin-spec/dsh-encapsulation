@@ -1,6 +1,6 @@
 /* dsh-encapsulation — Client half.
  *
- * 在左侧菜单注册「存档管理」，点进去是 dshPCL 的存档工作台：
+ * 在左侧菜单注册「存档管理」，点进去是存档工作台：
  *   存档列表 | 隔离五条 / 运行时 / 插件 / 市场 / 日志
  *
  * 数据只走同源的 /dsh-encapsulation/*（Host 半实现），不读别的插件的 DOM，也不改 document.body。
@@ -17,12 +17,12 @@ window.__ModuleLoader__.load({
     const DICT = {
       zh: {
         title: '存档管理',
-        subtitle: 'dshPCL 的存档工作台：一份存档 = 一个隔离实例（自己的 DSH_HOME、工作区、端口、插件清单）',
+        subtitle: '存档工作台：一份存档 = 一个隔离实例（自己的 DSH_HOME、工作区、端口、插件清单）',
         create: '新建存档',
         refresh: '刷新',
         loading: '读取中…',
         empty: '还没有存档',
-        emptyHint: '在 dshPCL 里建一份，或点右上角「新建存档」。',
+        emptyHint: '点右上角「新建存档」建一份。',
         saves: '存档',
         overview: '概览',
         plugins: '插件',
@@ -100,12 +100,12 @@ window.__ModuleLoader__.load({
       },
       en: {
         title: 'Saves',
-        subtitle: 'dshPCL save workbench: one save = one isolated instance (its own DSH_HOME, workspace, port, plugin list)',
+        subtitle: 'Save workbench: one save = one isolated instance (its own DSH_HOME, workspace, port, plugin list)',
         create: 'New save',
         refresh: 'Refresh',
         loading: 'Loading…',
         empty: 'No saves yet',
-        emptyHint: 'Create one in dshPCL, or use "New save".',
+        emptyHint: 'Use "New save" to create one.',
         saves: 'Saves',
         overview: 'Overview',
         plugins: 'Plugins',

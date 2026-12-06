@@ -2,7 +2,7 @@
   "name": "dsh-encapsulation",
   "version": "0.3.0",
   "private": false,
-  "description": "把 dshPCL 的存档工作台带进 DeepSeek Harness：左侧「存档管理」入口，存档隔离自检 / 运行时安装与启停 / 插件装载 / 市场 / 封包导入导出 / 存档密钥，一条链。",
+  "description": "在 DeepSeek Harness 的左侧菜单里管理多套互相隔离的环境：一份存档 = 一个独立实例（自己的 DSH_HOME / 工作区 / 端口 / 插件清单）。隔离自检、运行时安装与启停、插件装载、插件市场、封包导入导出，一条链。零运行时依赖。",
   "type": "module",
   "main": "index.js",
   "exports": {

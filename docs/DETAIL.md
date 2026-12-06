@@ -2,9 +2,9 @@
 
 ## 它是什么
 
-把 dshPCL 的存档范式接进 DeepSeek Harness：**一份存档 = 一个隔离实例**（自己的
+在 DeepSeek Harness 里管**多套互相隔离的环境**：**一份存档 = 一个隔离实例**（自己的
 DSH_HOME、自己的工作区、自己的端口、自己的插件清单）。左侧菜单里的「存档管理」
-就是 dshPCL 的存档工作台，点开即用。
+就是这个工作台，点开即用。
 
 ## 能做什么
 
@@ -24,5 +24,5 @@ DSH_HOME、自己的工作区、自己的端口、自己的插件清单）。左
 
 ## 依赖的真实目录
 
-默认 `D:/创造dshPCL/saves`，可用 `cordis.patch.yml` 的 `savesDir` 或环境变量
+默认 `~/.dsh/pcl/saves`，可用 `cordis.patch.yml` 的 `savesDir` 或环境变量
 `DSH_PCL_SAVES_DIR` 覆盖。

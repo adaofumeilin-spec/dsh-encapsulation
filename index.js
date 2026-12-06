@@ -1,9 +1,9 @@
 /**
  * dsh-encapsulation
  *
- * 把 dshPCL 那套「存档 = 隔离实例」的范式搬进 DeepSeek Harness：
+ * 把「存档 = 隔离实例」这套范式带进 DeepSeek Harness：
  *   - 左侧菜单多一个「存档管理」入口（Client 半注册 sidebar.panellist + main）；
- *   - 点进去是 dshPCL 的存档工作台：存档列表 / 隔离自检 / 运行时 / 插件装载 / 市场 / 启动；
+ *   - 点进去是存档工作台：存档列表 / 隔离自检 / 运行时 / 插件装载 / 市场 / 启动；
  *   - Host 半只做两件事：读真实的 saves 目录，把结果以 JSON 挂在 /dshpcl/* 上。
  *
  * 边界：

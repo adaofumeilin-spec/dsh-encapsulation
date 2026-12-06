@@ -1,7 +1,16 @@
 # dsh-encapsulation
 
-把 **dshPCL 的存档工作台**接进 DeepSeek Harness：左侧菜单多一个「存档管理」，
-点进去就是 dshPCL 的存档界面（存档列表 / 隔离自检 / 运行时 / 插件装载 / 市场 / 启动 / 日志）。
+左侧菜单里多一个「存档管理」面板，用来管**多套互相隔离的 DeepSeek Harness 环境**。
+
+一份**存档** = 一个独立实例：它有自己的 `DSH_HOME`、工作区、端口和插件清单，互不干扰。
+面板里能看这层隔离是否就绪、给这个实例装/停插件、起停它自己的 Harness，
+还能把整套环境（含运行时、插件依赖、甚至对话记录）打包成一个文件带到别的机器。
+
+适合这些场景：
+
+- 想同时跑几套 DSH，各自装不同的插件组合，互不污染
+- 想把某个配好的环境原样备份/迁移到另一台机器
+- 想把某个插件装进一个隔离实例里试，而不是装进主 Harness
 
 ## 装
 
@@ -9,7 +18,7 @@
 或在有 `dsh` 命令的终端里：
 
 ```
-dsh plugin --profile desktop add file:D:/创造dshPCL/plugins/dsh-encapsulation
+dsh plugin --profile desktop add file:/path/to/dsh-encapsulation
 ```
 
 装完**刷新一次页面**（Ctrl+R），左侧「全局面板」里就会出现「存档管理」。
@@ -25,7 +34,7 @@ dsh plugin --profile desktop add file:D:/创造dshPCL/plugins/dsh-encapsulation
 | 运行时 | `<harness.entry>` 起 `node <entry> --port <auto> --no-open`，`DSH_HOME` 与工作区都在存档内 |
 | 日志 | `<savesDir>/<id>/logs/run-*.log` |
 
-默认 `savesDir` 是 `D:/创造dshPCL/saves`，可用 `cordis.patch.yml` 的 `savesDir`
+默认 `savesDir` 是 `~/.dsh/pcl/saves`，可用 `cordis.patch.yml` 的 `savesDir`
 或环境变量 `DSH_PCL_SAVES_DIR` 改。
 
 ## HTTP 面（Host 半）
@@ -79,7 +88,7 @@ dsh plugin --profile desktop add file:D:/path/to/dsh-encapsulation
 
 # 2) 打包成 tgz 分发（推荐）
 cd dsh-encapsulation && npm pack
-dsh plugin --profile desktop add file:D:/path/to/dsh-encapsulation-0.2.0.tgz
+dsh plugin --profile desktop add file:/path/to/dsh-encapsulation-0.3.0.tgz
 
 # 3) 发布到 npm 后
 dsh plugin --profile desktop add dsh-encapsulation
