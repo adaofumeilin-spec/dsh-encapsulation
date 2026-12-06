@@ -1,0 +1,17 @@
+# dsh-encapsulation bundle patch
+# 左侧菜单「存档管理」= Client 半（sidebar.panellist + main）；
+# Host 半只提供 /dshpcl/* 的 JSON 通道，读的是下面 savesDir 指向的真实目录。
+- insert:
+    - id: dsh-encapsulation
+      name: 'dsh-encapsulation'
+      config:
+        # 存档目录。留空 = 读环境变量 DSH_PCL_SAVES_DIR，再留空 = ~/.dsh/pcl/saves
+        savesDir: ''
+        # 插件市场索引源
+        marketIndexUrl: 'https://awesome-dsh-plugin.com/plugins.json'
+        # 索引缓存；留空 = ~/.dsh/data/dsh-encapsulation/market-cache.json
+        marketCacheFile: ''
+        # 拉索引的超时（毫秒）
+        fetchTimeoutMs: 15000
+        # 启动存档运行时用的 dsh profile（对应 <存档>/dsh-home/profiles/<name>），默认 web
+        profileName: 'web'

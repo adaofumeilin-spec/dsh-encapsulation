@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "dsh-encapsulation",
+    "description": "Adds a Saves entry to the sidebar: one save = one isolated instance. Inspect isolation checks, runtime, DSH_HOME, workspace and plugin inventory; enable or remove plugins, browse the market, and start or stop the save own Harness.",
+    "detail": "docs/DETAIL.md"
+  }
+}

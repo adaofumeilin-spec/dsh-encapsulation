@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "dsh-encapsulation",
+    "description": "左侧菜单新增「存档管理」：一份存档 = 一个隔离实例。看隔离五条、运行时、DSH_HOME、工作区与插件清单，装停插件、逛市场、一键起停存档自己的 Harness。",
+    "detail": "docs/DETAIL.md"
+  }
+}

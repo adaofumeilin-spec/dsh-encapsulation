@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="dshPCL saves">
+  <defs>
+    <linearGradient id="dshpclBox" x1="6" y1="4" x2="30" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4f8bff"/>
+      <stop offset="1" stop-color="#1f4fd8"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="30" height="30" rx="8" fill="url(#dshpclBox)"/>
+  <path d="M9 12.5 18 8l9 4.5v11L18 28l-9-4.5z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M9 12.5 18 17l9-4.5M18 17v11" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" opacity=".9"/>
+  <path d="M18 8v9" stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity=".55"/>
+</svg>

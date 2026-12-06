@@ -1,0 +1,6 @@
+name: dsh-encapsulation
+category: workspace
+description:
+  en: "Bring the dshPCL saves workbench into DeepSeek Harness: a left-sidebar entry that checks a save's isolation, installs and starts/stops its own runtime, toggles its plugins, browses a plugin market, and imports/exports whole saves as portable packs. Zero runtime dependencies — zip handling is done in-process with node:zlib."
+  zh: "把 dshPCL 的存档工作台带进 DeepSeek Harness：左侧「存档管理」入口，一条链看完存档隔离自检、运行时安装与启停、插件装载、插件市场、封包导入导出与存档密钥。零运行时依赖——zip 由 node:zlib 进程内处理，不需要 unzip。"
+icon: ./icon.svg

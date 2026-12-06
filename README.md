@@ -1,0 +1,139 @@
+# dsh-encapsulation
+
+把 **dshPCL 的存档工作台**接进 DeepSeek Harness：左侧菜单多一个「存档管理」，
+点进去就是 dshPCL 的存档界面（存档列表 / 隔离自检 / 运行时 / 插件装载 / 市场 / 启动 / 日志）。
+
+## 装
+
+在 DSH 的「插件 → 添加插件 → 本地目录」选这个目录，
+或在有 `dsh` 命令的终端里：
+
+```
+dsh plugin --profile desktop add file:D:/创造dshPCL/plugins/dsh-encapsulation
+```
+
+装完**刷新一次页面**（Ctrl+R），左侧「全局面板」里就会出现「存档管理」。
+
+## 它读什么
+
+| 数据 | 来源 |
+|---|---|
+| 存档列表 / 详情 | `<savesDir>/*.dsave.json`（真实解析，宽容降级） |
+| 隔离五条 | `isolationOf()`：工作区 / 实例根 / 端口 / daemon / 运行时 |
+| 插件清单 | `<savesDir>/<id>/plugins.json`（装 / 停 / 删写这里） |
+| 市场 | `marketIndexUrl`（默认 awesome-dsh-plugin.com），失败回退本地缓存 |
+| 运行时 | `<harness.entry>` 起 `node <entry> --port <auto> --no-open`，`DSH_HOME` 与工作区都在存档内 |
+| 日志 | `<savesDir>/<id>/logs/run-*.log` |
+
+默认 `savesDir` 是 `D:/创造dshPCL/saves`，可用 `cordis.patch.yml` 的 `savesDir`
+或环境变量 `DSH_PCL_SAVES_DIR` 改。
+
+## HTTP 面（Host 半）
+
+全部挂在 `/dsh-encapsulation/` 下，只服务本机同源页面：
+
+```
+GET  /dsh-encapsulation/status
+GET  /dsh-encapsulation/saves
+GET  /dsh-encapsulation/save?id=
+POST /dsh-encapsulation/save/create | rename | delete
+GET  /dsh-encapsulation/plugins?id=
+POST /dsh-encapsulation/plugins/toggle | remove | install
+GET  /dsh-encapsulation/market?query=&refresh=1
+GET  /dsh-encapsulation/harness/status
+POST /dsh-encapsulation/harness/start | stop
+GET  /dsh-encapsulation/log?id=
+GET  /dsh-encapsulation/paths?id=
+```
+
+## 边界
+
+- 存档本体只在「新建 / 改名 / 删除」三个显式动作里写。
+- 插件装载只写 `plugins.json`，不碰 `*.dsave.json`。
+- 所有路径都在 `savesDir` 内，越界请求直接拒绝。
+- 启动运行时是真进程（自己的 DSH_HOME / 工作区 / 端口），可停止（Windows 整棵进程树）。
+
+## 封包（导出 / 导入）
+
+「封包」是一个 zip，扩展名 `.dsavepack.zip`，里面固定有 `pack.json`、`save.dsave.json`、`plugins.json` 与 `dsh-home/`；勾选后还会带 `harness/`（运行时本体）和 profile 的 `node_modules`。
+
+导出选项：运行时本体 / 插件依赖 / 对话记录（sessions 与附件）/ API 密钥。
+
+- 导出落在 `<savesDir>/exports/<存档名>-<时间戳>.dsavepack.zip`
+- 导入直接认 zip：有 `pack.json` 且 `format === dshpcl.pack/1` 即认作封包；撞 id 自动加 `-2` 后缀，隔离前缀按新 id 重写
+- 导入来源两种：浏览器选文件（≤200 MB，base64 上传）或本机路径（只写文件名时在 `exports/` 下找，绝对路径须在 savesDir 内）
+
+```
+GET  /dsh-encapsulation/pack/list
+POST /dsh-encapsulation/pack/export   { id, includeRuntime, includeDeps, includeSessions, includeSecrets }
+POST /dsh-encapsulation/pack/import   { path } 或 { fileName, dataBase64 }
+```
+
+## 给别人用
+
+### 三种安装方式
+
+```bash
+# 1) 本地目录（开发用，改文件即时生效）
+dsh plugin --profile desktop add file:D:/path/to/dsh-encapsulation
+
+# 2) 打包成 tgz 分发（推荐）
+cd dsh-encapsulation && npm pack
+dsh plugin --profile desktop add file:D:/path/to/dsh-encapsulation-0.2.0.tgz
+
+# 3) 发布到 npm 后
+dsh plugin --profile desktop add dsh-encapsulation
+```
+
+也可以在 DSH 的「插件 → 添加插件 → 本地目录」里选目录安装。装完刷新页面，左侧出现「存档管理」。
+
+### 首次使用（从零到能对话）
+
+1. 打开「存档管理」→「新建存档」——默认落在 `~/.dsh/pcl/saves`（可用环境变量 `DSH_PCL_SAVES_DIR` 或 patch 里的 `savesDir` 改）
+2. 选中存档 →「安装运行时」→ 填版本（`latest` 或具体版本如 `0.2.2-rc.5`）
+   会在 `<存档>/harness` 里 `pnpm add @deepseek-ai/dsh`，并把入口写回存档定义；遇到 pnpm 拦 postinstall 会自动放行 dsh 自带的原生依赖后重试
+3. 「启动」——自动拉起该存档的 Harness 并打开浏览器；「API 密钥」页把 `DEEPSEEK_API_KEY` 填进存档
+4. 之后想带走整套环境：存档 →「封包」导出；到新机器「封包 → 导入」直接还原
+
+### 要求与边界
+
+- **DSH** ≥ 0.2.1-rc.1（`engines.dsh`）；**Node** ≥ 22（宿主的 Node 即可）
+- **pnpm** 在 PATH 里：安装运行时、装插件到存档、主 Harness 安装都走它
+- 平台：Windows 完整（`tar.exe` 打封包、`taskkill` 收进程树、`rundll32` 开浏览器）；
+  **Linux 已实测**（Ubuntu 24.04.5 + Node 22.23.5：测试 19/19、`selfcheck.mjs` 7 项全绿）；
+  macOS 走 `open`，darwin 分支由 `platform.test.mjs` 注入覆盖，**未在真机实测**
+- Linux 前置：`pnpm` 与 `xdg-open`（`apt install xdg-utils`）需自行装好，
+  `node scripts/selfcheck.mjs` 会逐项告诉你缺什么
+- HTTP 面只挂在宿主 web server 的 `/dsh-encapsulation/*`，校验同源、只接受本机地址；不对外网开放
+- 会写：`<savesDir>/…`、`<savesDir>/exports/…`、`<存档>/dsh-home/…`；会起进程：存档的 Harness、pnpm
+- 「安装到主 Harness」调用宿主 `pluginManager.installBundle`，等同在插件页点安装
+
+## 自检与测试
+
+```bash
+node scripts/selfcheck.mjs   # 这台机器能不能用：node / tar / pnpm / 平台命令
+npm test                     # 19 项：封包往返、密钥默认不带、client 契约、三平台命令分支、zip 解压器
+```
+
+`npm test` 覆盖：
+
+- 封包默认**不含** `.credentials.yaml` 与会话（解包后逐文件断言），勾选后才带
+- 导出 → 导入的 id 重写（`t1` → `t1-2`，workspace/runtimeRoot 前缀跟着改）
+- 非封包 zip 被明确拒绝
+- 本插件不能装进存档（防套娃）
+- client bundle 的模块 id / slot 注册 / 顶层渲染
+- `tar` / `taskkill` / `rundll32|open|xdg-open` / `pnpm` 在 win32 / darwin / linux 三态下的命令与参数
+- 包内任何文件都不含真 API Key 字面量（`sk-` + 20 位以上），且前后端默认值都是「不导出密钥」
+
+## 平台矩阵
+
+| 能力 | Windows | macOS / Linux |
+|---|---|---|
+| 启动/停止运行时 | `taskkill /T /F` ✅实测 | `kill -TERM` ✅单测 |
+| 打开实例界面 | `rundll32 url.dll,FileProtocolHandler` ✅实测 | `open` / `xdg-open` ✅单测 |
+| 封包容器 | `.dsavepack.zip`（bsdtar）✅实测 | Linux 用 `.dsavepack.tar.gz`（GNU tar 不能写 zip）✅实测；导入 `.zip` 走 **Node 原生解压**（`lib/zip.js`，**不需要 `unzip`**）✅实测 |
+| 装运行时/插件 | `cmd /c pnpm` ✅实测 | 直接 `pnpm` ✅单测 |
+| 路径 | `savesDir` 内校验 | 同（分隔符按平台） |
+
+macOS / Linux 真机先跑 `node scripts/selfcheck.mjs`，全部 OK 再装。
+（Ubuntu 24.04.5 + Node 22.23.5 已实测：19/19 测试通过、selfcheck 全绿。）

@@ -1,0 +1,61 @@
+{
+  "name": "dsh-encapsulation",
+  "version": "0.3.0",
+  "private": false,
+  "description": "把 dshPCL 的存档工作台带进 DeepSeek Harness：左侧「存档管理」入口，存档隔离自检 / 运行时安装与启停 / 插件装载 / 市场 / 封包导入导出 / 存档密钥，一条链。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "cordis.patch.yml",
+    "dsh-market-entry.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "scripts"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.1-rc.1"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "dshpcl",
+    "saves",
+    "isolation",
+    "workspace",
+    "manifest"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "selfcheck": "node scripts/selfcheck.mjs"
+  }
+}
