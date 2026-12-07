@@ -3,6 +3,32 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.0] - 2026-12-07
+
+### 新增
+
+- **导出主 Harness 整包（仅 Windows）**：把当前正在运行的**整个 DSH 安装**（Electron 应用）
+  打成 zip 带走。实测 **1.1 GB → 387 MB，约 29 秒**，解压得到一个干净的 `dsh-home/` 目录。
+  - `GET  /dsh-encapsulation/main-harness` — 探测是否支持、产品名、版本号、安装目录
+  - `POST /dsh-encapsulation/main-harness/export` — 执行导出到 `<savesDir>/exports/`
+  - 新增 `lib/mainHarness.js`：
+    - 用 `process.execPath` 定位安装目录（比读注册表稳，不依赖安装路径）；
+    - 直接解析 `app.asar` 的二进制头读版本号（不引入 asar 工具，零依赖）；
+    - 用 Windows 自带 `bsdtar -a` 打包，运行中的 exe/dll 照常可读（Windows 只锁写不锁读）。
+  - 非 Windows 明确拒绝并说明原因，不做"假装成功"的降级。
+
+### 说明
+
+- 这是「整包」不再是「存档封包」：导出的是 Electron 应用本体，**只能在 Windows 上运行**。
+  跨平台迁移仍应用存档封包（导的是 node 运行时，目标机自己装）。
+- 导出的是程序本体，用户数据（`~/.dsh` 下的 profile / 会话 / 插件）不在其中。
+
+### 测试
+
+- 新增 `test/mainHarness.test.mjs` 4 条：非 Windows 拒绝、非 Electron 拒绝、
+  真实 Electron 布局识别、`app.asar` 解析对损坏/缺失文件返回 null 而不抛错。
+- 测试总数 19 → **23**。
+
 ## [0.3.0] - 2026-12-06
 
 ### 修复

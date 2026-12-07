@@ -37,6 +37,34 @@ dsh plugin --profile desktop add file:/path/to/dsh-encapsulation
 默认 `savesDir` 是 `~/.dsh/pcl/saves`，可用 `cordis.patch.yml` 的 `savesDir`
 或环境变量 `DSH_PCL_SAVES_DIR` 改。
 
+## 导出主 Harness（仅 Windows）
+
+除了导出**存档**，还能把**当前正在运行的整个 DSH 安装**打包带走。
+
+```
+POST /dsh-encapsulation/main-harness/export
+GET  /dsh-encapsulation/main-harness          # 先问支不支持、版本多少
+```
+
+实测：**1.1 GB → 387 MB，约 30 秒**，解压后是一个干净的 `dsh-home/` 目录，双击 exe 即用。
+产物落在 `<savesDir>/exports/harness-<版本>-<时间戳>.zip`。
+
+它和「存档封包」的区别，别混用：
+
+| | 存档封包 | 主 Harness 整包 |
+|---|---|---|
+| 导的是什么 | 存档里的 **node 运行时** | **Electron 应用本体**（exe + asar + dll） |
+| 体积 | 几十 MB | ~390 MB |
+| 跨平台 | ✅ 目标机自己装运行时 | ❌ Windows 包只能在 Windows 上跑 |
+| 适用 | 迁移一份隔离环境 | 把整套程序搬到另一台 Windows |
+
+**限制（有意为之）**：
+
+- **仅 Windows**。其他平台的安装形态不同，没有适配，接口会直接返回原因而不是假装成功。
+- 导出的是**程序本体**。用户数据（`~/.dsh` 里的 profile、会话、插件）不在里面，要迁移得单独复制。
+- 打包期间会持续读 1 GB 的磁盘，机器会明显变慢 30 秒左右。
+- 运行中的 exe/dll 能被正常读取（Windows 只锁写不锁读），所以不需要先关掉 DSH。
+
 ## HTTP 面（Host 半）
 
 全部挂在 `/dsh-encapsulation/` 下，只服务本机同源页面：
