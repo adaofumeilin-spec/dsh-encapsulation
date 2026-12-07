@@ -3,6 +3,69 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.10.0] - 2026-12-07
+
+### 修复（严重，会让封包完全不可用）
+
+- **导出的封包缺少程序自带的 unpacked 依赖，目标机双击直接崩溃。**
+
+  **事故**：第一个用户把包拷到新电脑，双击 `DeepSeek Harness.exe`，宿主在 startup
+  阶段致命退出，窗口根本没起来（渲染器零输出、插件日志为空）。
+
+  **根因**：0.6.0 加排除规则时图省事写了「任意层级的 node_modules」通配，
+  本意只是排除 `~/.dsh` 下 pnpm 断链的依赖，结果把程序自带的也排掉了：
+
+  | 被误排除 | 体积 | 说明 |
+  |---|---|---|
+  | `resources/app.asar.unpacked/` | 259 MB / 1666 文件 | 归档索引里标 `unpacked: true` 的实体 |
+  | `resources/runtime/**/node_modules` | runtime 的一部分 | 内嵌运行时的依赖 |
+
+  Electron 读到 `unpacked: true` 的条目会**重定向到外部实体**，实体缺失就 ENOENT。
+  崩在 `koffi`（`@deepseek-ai/dsh-win32-process` 的依赖）——宿主 BFS 依赖图时
+  第一个读到它，而 `catch` 里它不在 skippedBundles 白名单，异常一路抛成
+  `DesktopHostFatalError`，startup 阶段直接退出。
+
+  **实际交付出去的是不到 30% 的 resources**：只有 `app.asar`（200 MB），
+  丢了 259 MB 的 unpacked 与 271 MB 的 runtime。
+
+  **修复**：排除规则精确到 `.dsh` 下，程序目录**整树镜像，一个文件都不挑**：
+
+  ```
+  --exclude .dsh/profiles/node_modules
+  --exclude .dsh/profiles/node_modules/*
+  --exclude .dsh/profiles/*/node_modules
+  --exclude .dsh/profiles/*/node_modules/*
+  ```
+
+### 新增
+
+- **打包后门检 `verifyPack()`**：不通过就当打包失败，绝不出货。
+
+  三项骨架必须存在：
+
+  - `resources/app.asar`
+  - `resources/app.asar.unpacked/`
+  - `resources/runtime/`
+
+  再加一条数量级检查：`app.asar.unpacked` 条目数必须 > 1000
+  （完整安装约 1993 条目 = 1666 文件 + 目录）。低于这个量级说明又被排掉了。
+
+### 实测
+
+```
+修复前: 387 MB  unpacked 0 条      缺 app.asar.unpacked / runtime
+修复后: 387 MB  unpacked 1993 条   三大骨架齐全
+        koffi/package.json ✅
+        libreoffice-kit-win32-x64 909 条 / swc/helpers 547 条 / fontkit 138 条 / koffi 100 条
+        resources/runtime 6729 条（≈6144 文件 + 目录）
+```
+
+### 测试
+
+- 新增 `test/verifyPack.test.mjs` 3 条：残缺包判失败（事故现场复刻）、
+  完整包通过、unpacked 条目过少仍判失败。
+- 总数 36 → **39**。
+
 ## [0.9.3] - 2026-12-07
 
 ### 修复
