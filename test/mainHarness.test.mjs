@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
-import { detectMainHarness, mainHarnessDetail, mainHarnessRow, readAsarJson } from '../lib/mainHarness.js'
+import {
+  detectMainHarness,
+  mainHarnessDetail,
+  mainHarnessRow,
+  readAsarJson,
+  readMainHarnessPlugins,
+} from '../lib/mainHarness.js'
 
 /** 一份假的探测结果，用来锁住"虚拟存档行"的契约（不依赖本机真的装了 DSH）。 */
 const FAKE_INFO = {
@@ -16,6 +22,49 @@ const FAKE_INFO = {
   version: '0.2.2-rc.5',
   runtime: null,
 }
+
+test('readMainHarnessPlugins：从 profile 的 dependencies 里挑出第三方插件', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-profile-'))
+  try {
+    const dir = join(home, '.dsh', 'profiles', 'demo')
+    await mkdir(dir, { recursive: true })
+    await writeFile(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        name: 'demo',
+        dependencies: {
+          '@deepseek-ai/dsh-base': '0.2.2-rc.5', // 内核包，应被排除
+          '@deepseek-ai/dsh': '0.2.2-rc.5', // 内核包，应被排除
+          'dsh-encapsulation': 'link:./x', // 认 profile 用的锚点
+          'some-third-party': '^1.0.0',
+          '@local/another': 'link:./y',
+        },
+      }),
+      'utf8',
+    )
+
+    const result = readMainHarnessPlugins(home)
+    assert.equal(result.profile, 'demo')
+    assert.equal(result.total, 3, '内核包不算插件，其余三个都算')
+    const ids = result.plugins.map((p) => p.name).sort()
+    assert.deepEqual(ids, ['@local/another', 'dsh-encapsulation', 'some-third-party'])
+    assert.ok(result.plugins.every((p) => p.enabled === true))
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('readMainHarnessPlugins：找不到装了本插件的 profile 时返回空集而不是抛错', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-profile-empty-'))
+  try {
+    const result = readMainHarnessPlugins(home)
+    assert.equal(result.total, 0)
+    assert.equal(result.profile, null)
+    assert.deepEqual(result.plugins, [])
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
 
 test('主 Harness 行：标记为 main / readonly，且只给 refresh 与 pack 两个能力', () => {
   const row = mainHarnessRow(FAKE_INFO)

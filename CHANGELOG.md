@@ -3,6 +3,27 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.5.1] - 2026-12-07
+
+### 修复
+
+- **主 Harness 的版本号显示成 `unknown@unknown`。**
+  Electron 会给 `fs` 打补丁，把任何以 `.asar` 结尾的路径当成**归档内部**来解析，
+  于是 `openSync('.../app.asar')` 根本读不到这个文件本身。
+  现在优先使用 Electron 自带的 `original-fs`（未打补丁的原始实现），
+  纯 node 环境下回退普通 `fs`；另外给路径加 `\\?\` 长路径前缀做双保险。
+
+- **主 Harness 的插件数一直是 0。**
+  主 Harness 的插件清单在 **profile** 的 `~/.dsh/profiles/<name>/dependencies` 里，
+  不在 `savesDir`，原来那条路没接。
+  现在扫描 profile（以「装了本插件」为锚点认定当前 profile），
+  排掉 `@deepseek-ai/*` 内核包后统计——本机实测识别出 **26 个**第三方插件。
+
+### 测试
+
+- 新增 2 条：插件筛选（内核包排除、三个第三方保留）、无 profile 时返回空集不抛错。
+- 测试总数 25 → **27**。
+
 ## [0.5.0] - 2026-12-07
 
 ### 新增
