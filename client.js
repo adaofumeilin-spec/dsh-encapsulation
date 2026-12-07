@@ -33,7 +33,9 @@ window.__ModuleLoader__.load({
         open: '打开',
         rename: '改名',
         remove: '删除',
-        mainPackConfirm: '导出当前这个 DSH 的整套安装（约 1 GB，30 秒左右，只能在 Windows 上运行）。继续吗？',
+        mainPackConfirm: '导出整套 DSH + 你的用户数据（插件、对话、凭据），约 730 MB、50 秒左右。\n解压后 .dsh 需放到新机器的用户主目录，且要先关掉正在运行的 DSH。\n继续吗？',
+        mainPackAppOnly: '只导出程序本体（不含插件与对话），约 390 MB、30 秒左右。\n继续吗？',
+        packWithData: '封包 + 数据',
         mainOnlyHint: '主 Harness 不是存档：只能刷新和封包，不能启动、改名或删除。',
         reveal: '目录',
         isolation: '隔离自检',
@@ -118,7 +120,9 @@ window.__ModuleLoader__.load({
         open: 'Open',
         rename: 'Rename',
         remove: 'Delete',
-        mainPackConfirm: 'Export the entire DSH installation you are running (about 1 GB, ~30s, Windows only). Continue?',
+        mainPackConfirm: 'Export the whole DSH plus your user data (plugins, conversations, credentials), about 730 MB / ~50s.\nAfter unzipping, .dsh must go to the new machine\'s home directory, and DSH must be closed first.\nContinue?',
+        mainPackAppOnly: 'Export the app only (no plugins or conversations), about 390 MB / ~30s.\nContinue?',
+        packWithData: 'Pack + data',
         mainOnlyHint: 'The main Harness is not a save: only refresh and pack are available.',
         reveal: 'Folder',
         isolation: 'Isolation checks',
@@ -1278,13 +1282,17 @@ window.__ModuleLoader__.load({
 
       // 主 Harness 的「封包」= 导出整套 DSH 安装（Electron 应用，约 1 GB / 30 秒）。
       // 和存档封包不是一回事：那个导的是 node 运行时，跨平台可还原。
-      const packMain = async () => {
+      // includeUserData=true 时连 profile / 会话 / 凭据一起打（约 730 MB）。
+      const packMain = async (includeUserData) => {
+        const tip = includeUserData ? translate('mainPackConfirm') : translate('mainPackAppOnly')
         if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-          if (!window.confirm(translate('mainPackConfirm'))) return
+          if (!window.confirm(tip)) return
         }
         setBusy('pack')
         try {
-          const result = await postJson('/dsh-encapsulation/main-harness/export', {})
+          const result = await postJson('/dsh-encapsulation/main-harness/export', {
+            includeUserData: includeUserData ? 'essential' : false,
+          })
           onNotify(translate('packExported') + '：' + (result.file || ''))
         } catch (error) {
           onError(error && error.message ? error.message : String(error))
@@ -1394,8 +1402,13 @@ window.__ModuleLoader__.load({
                 h(Btn, { icon: 'refresh', disabled: busy !== '', onClick: () => onReload() }, translate('refresh')),
                 h(
                   Btn,
-                  { small: true, icon: 'download', disabled: busy === 'pack', onClick: packMain },
+                  { small: true, icon: 'download', disabled: busy === 'pack', onClick: () => packMain(false) },
                   busy === 'pack' ? translate('loading') : translate('pack'),
+                ),
+                h(
+                  Btn,
+                  { small: true, icon: 'download', disabled: busy === 'pack', onClick: () => packMain(true) },
+                  busy === 'pack' ? translate('loading') : translate('packWithData'),
                 ),
               )
             : h(

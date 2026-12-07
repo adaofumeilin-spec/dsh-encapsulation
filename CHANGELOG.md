@@ -3,6 +3,54 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.6.0] - 2026-12-07
+
+### 新增
+
+- **主 Harness 可以连用户数据一起打包**，用于整机迁移。
+
+  | 按钮 | 内容 | 体积 / 耗时 |
+  |---|---|---|
+  | 封包 | 仅程序本体 | 387 MB / 28.6 s |
+  | 封包 + 数据 | 程序 + profile / 会话 / 凭据 | **729 MB / 30.9 s** |
+
+  包里带一份 `backup.json` 说明结构与恢复要点，解压后照它做即可。
+
+- **新增导入接口** `POST /dsh-encapsulation/main-harness/import`
+  - 解压到 `~/dsh-restore-<时间戳>/`，**绝不覆盖当前 `~/.dsh`**
+  - 只接受本机路径（几百 MB 的包走 base64 不现实）
+  - 也可以直接在资源管理器里解压，效果一样
+
+### 修复（开发过程中撞到的）
+
+- `bsdtar` 遇到 pnpm 的断链（`profiles/node_modules/accepts` 之类）会 `Cannot stat` 然后**整体失败**，
+  而且它不支持 `--ignore-failed-read`。改为**排除所有 `node_modules`**：
+  这些依赖本来就能在新机器上 `pnpm install` 重建，带上它们只会让打包必失败。
+
+### 排除项（essential 模式）
+
+```
+dsh-runtimes/   522 MB   运行时缓存，新机重装
+cache/           79 MB   缓存
+logs/            —       日志
+dsh-ops/        108 MB   终端历史
+*/node_modules   —       pnpm 依赖，可重建（且有断链）
+```
+
+### 恢复流程
+
+```
+1. 新机器：装好 DSH，再装 dsh-encapsulation 插件
+2. 解压备份 zip → dsh-home/ + .dsh/ + backup.json
+3. dsh-home 放任意位置，双击 DeepSeek Harness.exe 即可运行
+4. .dsh 关掉 DSH 后替换到用户主目录（Windows: C:\Users\<你>\.dsh）
+5. node_modules 被排除了，进 profile 目录 pnpm install 重建
+```
+
+### 测试
+
+27 / 27 通过。
+
 ## [0.5.1] - 2026-12-07
 
 ### 修复

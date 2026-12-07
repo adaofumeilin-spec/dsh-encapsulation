@@ -1,6 +1,6 @@
 {
   "name": "dsh-encapsulation",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": false,
   "description": "在 DeepSeek Harness 的左侧菜单里管理多套互相隔离的环境：一份存档 = 一个独立实例（自己的 DSH_HOME / 工作区 / 端口 / 插件清单）。隔离自检、运行时安装与启停、插件装载、插件市场、封包导入导出，一条链。零运行时依赖。",
   "type": "module",

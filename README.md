@@ -52,6 +52,45 @@ dsh plugin --profile desktop add file:/path/to/dsh-encapsulation
 
 非 Windows 或非 Electron 打包版（比如从 npm 装的纯 node 版）**这条不会出现**。
 
+## 把整个 DSH 搬到另一台机器
+
+主 Harness 那条有两个封包按钮：
+
+| 按钮 | 内容 | 体积 / 耗时 |
+|---|---|---|
+| **封包** | 仅程序本体 | 387 MB / 28.6 s |
+| **封包 + 数据** | 程序 + profile / 会话 / 凭据 | 729 MB / 30.9 s |
+
+产物在 `<savesDir>/exports/`，包里带一份 `backup.json` 说明结构与恢复要点。
+
+### 恢复流程（新机器）
+
+```
+1. 装好 DSH，再装 dsh-encapsulation 插件（插件本身不在备份里）
+2. 解压备份 zip，得到：dsh-home/  .dsh/  backup.json
+3. dsh-home 放任意位置 → 双击 DeepSeek Harness.exe 运行
+4. .dsh 关掉 DSH 后替换到用户主目录（Windows: C:\Users\<你>\.dsh）
+5. node_modules 被排除了，进 profile 目录重建依赖：
+   cd ~/.dsh/profiles/desktop && pnpm install
+```
+
+也可以调接口导入，它会解压到 `~/dsh-restore-<时间戳>/`，**不会覆盖你当前的 `~/.dsh`**：
+
+```
+POST /dsh-encapsulation/main-harness/import   { "path": "D:/backup.zip" }
+```
+
+### 为什么不能走「导入封包」
+
+「导入封包」只认存档封包（必须含 `pack.json` + `save.dsave.json`，`format === 'dshpcl.pack/1'`）。
+主 Harness 备份是**整程序 + 用户数据**，结构完全不同——导入会立刻报「这个压缩包里没有 pack.json」。
+两者用途不同：存档封包迁移一份隔离环境，主 Harness 备份迁移整个安装。
+
+### 注意
+
+- 只支持 Windows（Electron 包不能跨平台）
+- 导出的是**程序 + 你选的用户数据**；`dsh-runtimes` / `cache` / `logs` / `dsh-ops` / 所有 `node_modules` 都被排除，它们要么可重建，要么会让打包失败（pnpm 断链）
+
 ## 导出主 Harness（仅 Windows）
 
 除了导出**存档**，还能把**当前正在运行的整个 DSH 安装**打包带走。
