@@ -3,6 +3,26 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.3] - 2026-12-07
+
+### 修复
+
+- **导出到磁盘根目录（`E:\`）报 `EPERM: operation not permitted, mkdir 'E:\'`。**
+
+  0.9.2 放开了根目录的路径校验，但下一步 `mkdir(dir, {recursive:true})` 又栽了：
+  Windows 上对**已存在的盘根**调这个会抛 EPERM——`recursive` 本该"存在就跳过"，
+  但盘根是设备路径，走的是不同分支。
+
+  新增 `ensureDir()`：**先判存在性**，存在直接返回；创建失败但目录确实在也放行。
+  两处导出（主 Harness / 存档封包）统一改用它。
+
+  实测导出到 `E:\`：成功，387 MB，79.8 秒。
+
+### 测试
+
+- 新增 2 条：`ensureDir` 对已存在的根目录不抛错（回归用例）、不存在时创建且可重复调用。
+- 测试总数 34 → **36**。
+
 ## [0.9.2] - 2026-12-07
 
 ### 修复

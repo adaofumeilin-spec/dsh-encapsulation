@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 
-import { resolveExportDir } from '../lib/routes.js'
+import { ensureDir, resolveExportDir } from '../lib/routes.js'
 
 /**
  * 导出目录解析：用户填了就用用户的，没填就用默认。
@@ -43,5 +47,27 @@ test('导出目录：系统目录拒绝', () => {
     const result = resolveExportDir(raw, 'fallback')
     assert.ok(result.error, raw + ' 应当被拒绝')
     assert.match(result.error, /系统目录/)
+  }
+})
+
+test('ensureDir：对已存在的磁盘根目录不抛错（这里曾经 EPERM）', async () => {
+  // Windows 上对已存在的盘根调 mkdir(recursive) 会 EPERM；ensureDir 先判存在性来避开
+  const roots = process.platform === 'win32' ? ['C:\\'] : ['/']
+  for (const root of roots) {
+    if (!existsSync(root)) continue
+    await assert.doesNotReject(() => ensureDir(root), '对已存在的根目录不应抛错')
+  }
+})
+
+test('ensureDir：不存在时创建，已存在时静默返回', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'dsh-ensuredir-'))
+  try {
+    const nested = join(base, 'a', 'b', 'c')
+    await ensureDir(nested)
+    assert.ok(existsSync(nested), '应被创建')
+    // 再调一次不应抛错
+    await assert.doesNotReject(() => ensureDir(nested))
+  } finally {
+    await rm(base, { recursive: true, force: true })
   }
 })
