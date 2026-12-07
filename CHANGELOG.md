@@ -3,6 +3,70 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.10.1] - 2026-12-07
+
+针对 0.10.0 实测报告（用户反馈）的四个问题。
+
+### 修复
+
+- **P1（安全）`includeSecrets: false` 的脱敏范围严重不足。**
+
+  原来只排除 `.credentials.yaml` 一个文件。实测用户环境里还有：
+
+  | 文件 | 内容 |
+  |---|---|
+  | `.dsh/bizyair.key` | 第三方 API Key（`sk-` 开头） |
+  | `.dsh/dsh-console-token.json` | DSH 控制面会话令牌 |
+  | `.dsh/dsh-console-devices.json` | 设备登记 |
+
+  用户按文档以为「不带凭据」，实际上把 **API 余额和控制权** 一起发了出去。
+
+  改为按名单排除：
+
+  ```
+  .dsh/.credentials.yaml
+  .dsh/*.key
+  .dsh/*.pem
+  .dsh/*.token
+  .dsh/*credentials*
+  .dsh/*secret*
+  .dsh/dsh-console-*.json
+  ```
+
+  **实测**：造了 `bizyair.key` / `dsh-console-token.json` / `dsh-console-devices.json`
+  三个假凭据后打包，三个全部不在包里；普通文件
+  （`dsh-windows-mcp.settings.json`、`.anonymous-user-id`）照常保留。
+
+- **P2（功能）HTTP 路由未透传 `dataPlugins`。**
+
+  `POST /main-harness/export` 调用 `packMainHarness()` 时漏了这个参数，
+  于是界面上的「插件数据勾选」在 HTTP 路径上**完全不生效**，恒为"全不带"。
+
+- **P3（文案）`restoreHint` 与 `layout.app` 名字对不上。**
+
+  `layout.app` 是实际目录名（`DeepSeek Harness/`），提示里却写死 `dsh-home`，
+  用户按提示找不到那个文件夹。改为直接引用 `layout.app` 的值。
+
+- **P4（门检）`verifyPack` 对 `unpacked = 0` 放行。**
+
+  判据写成 `unpackedInPack > 0 && unpackedInPack < 1000`——当 unpacked
+  **一条不剩**（正是最坏情形）时计数为 0，条件不成立，直接放行。
+
+  改为用**源目录实际条目数**做基准，要求包内 ≥ 90%：
+
+  ```js
+  const expectUnpacked = countUnpackedEntries(installDir)
+  if (unpackedInPack < Math.floor(expectUnpacked * 0.9)) → 判失败
+  ```
+
+  没有基准时（老调用）也不再用 `> 0`：低于 100 条即判失败。
+
+### 测试
+
+- 新增 2 条：`unpacked` 全漏必须失败（复刻这次漏掉的情形）、
+  给了基准时漏一半按 90% 卡。
+- 总数 39 → **41**。
+
 ## [0.10.0] - 2026-12-07
 
 ### 修复（严重，会让封包完全不可用）

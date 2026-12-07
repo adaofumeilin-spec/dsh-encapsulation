@@ -39,6 +39,40 @@ test('verifyPack：只有 app.asar 的残缺包必须判失败（事故现场）
   }
 })
 
+test('verifyPack：unpacked 一条都没有时必须判失败（曾经 0 条反而放行）', async () => {
+  const { base, out } = await makeZip([
+    ['dsh-home/resources/app.asar', 'fake asar'],
+    ['dsh-home/resources/runtime/', ''],
+    // 故意不给任何 unpacked 条目 —— 这是最坏情形，绝不能放行
+  ])
+  try {
+    const result = await verifyPack(out, 'dsh-home', 1666)
+    assert.equal(result.ok, false, 'unpacked 0 条必须失败（旧代码 unpackedInPack > 0 才判，0 时静默通过）')
+    assert.equal(result.unpackedEntries, 0)
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
+test('verifyPack：给了基准就按 90% 卡，漏一半要判失败', async () => {
+  const entries = [
+    ['dsh-home/resources/app.asar', 'fake asar'],
+    ['dsh-home/resources/runtime/', ''],
+  ]
+  // 只有 500 条，基准 1666 → 低于 90% 门槛
+  for (let i = 0; i < 500; i += 1) {
+    entries.push(['dsh-home/resources/app.asar.unpacked/dsh/f' + i + '.js', 'x'])
+  }
+  const { base, out } = await makeZip(entries)
+  try {
+    const result = await verifyPack(out, 'dsh-home', 1666)
+    assert.equal(result.ok, false, '500/1666 应判失败')
+    assert.match(result.reason || '', /源目录有 1666/)
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
 test('verifyPack：三大骨架齐、unpacked 条目充足时通过', async () => {
   const entries = [
     ['dsh-home/resources/app.asar', 'fake asar'],

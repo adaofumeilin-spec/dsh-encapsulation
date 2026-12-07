@@ -133,7 +133,7 @@ pnpm install
 |---|---|---|
 | **插件** | ✅ **全选** | 对方要装的插件。取消的不会写进包，对方 `pnpm install` 时也不会装 |
 | **插件数据** | ❌ 全不选 | 插件里你填的 API Key 会存在这。**默认一个都不带最安全** |
-| **API 凭据** | ❌ 不带 | `.credentials.yaml`，勾了会明文打包，别随便分享 |
+| **API 凭据** | ❌ 不带 | 见下方说明 |
 
 ### 5. 导出到哪
 
@@ -146,6 +146,19 @@ pnpm install
 > `resources/app.asar`、`app.asar.unpacked/`、`resources/runtime/` 三项骨架
 > 缺任何一个都判打包失败，不会交付出"双击启动就崩"的包。
 > 如果门检报错，说明排除规则又误伤了程序目录——那一定是个 bug，请提 issue。
+
+**「凭据」这一项排除的不止 `.credentials.yaml`**，还包括这些（默认全不带）：
+
+```
+.dsh/*.key                第三方 API Key（如 bizyair.key）
+.dsh/*.pem                证书私钥
+.dsh/*.token              各类令牌
+.dsh/*credentials*        名字带 credentials 的
+.dsh/*secret*             名字带 secret 的
+.dsh/dsh-console-*.json   控制面令牌与设备登记
+```
+
+只有勾选「包含 API 凭据」才会带。**别随便勾**——等于把 API 余额和 DSH 控制权一起交出去。
 
 ### 6. 发给对方
 
