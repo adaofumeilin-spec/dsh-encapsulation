@@ -65,14 +65,38 @@ dsh plugin --profile desktop add file:/path/to/dsh-encapsulation
 
 ### 恢复流程（新机器）
 
+解压出来是两样**独立**的东西，别混：
+
 ```
-1. 装好 DSH，再装 dsh-encapsulation 插件（插件本身不在备份里）
-2. 解压备份 zip，得到：dsh-home/  .dsh/  backup.json
-3. dsh-home 放任意位置 → 双击 DeepSeek Harness.exe 运行
-4. .dsh 关掉 DSH 后替换到用户主目录（Windows: C:\Users\<你>\.dsh）
-5. node_modules 被排除了，进 profile 目录重建依赖：
-   cd ~/.dsh/profiles/desktop && pnpm install
+dsh-home/      ← 程序本体，放哪都行
+.dsh/          ← 用户数据，位置固定
+backup.json    ← 说明文件，可删
 ```
+
+**① `dsh-home/` —— 任意位置**
+
+Electron 便携目录，不写注册表、不依赖绝对路径。放 `D:\DeepSeek Harness\` 或任何地方，
+双击里面的 **`DeepSeek Harness.exe`** 就起来，不需要安装。
+
+三个建议：别放 `C:\Program Files`（权限麻烦）、路径别太长（Windows 260 字符限制）、
+尽量别用中文路径（出问题时最难排查）。
+
+**② `.dsh/` —— 固定位置**
+
+必须放到 `C:\Users\<你的用户名>\.dsh`。这个路径是程序写死读的，放别处会当成全新安装。
+目标机器已有 `.dsh` 的话，**先备份再替换**。
+
+**③ 重建依赖**
+
+```bash
+1. 解压备份 zip
+2. dsh-home/  → 移到你想要的位置
+3. .dsh/      → 移到 C:\Users\<你的用户名>\
+4. 双击 dsh-home/DeepSeek Harness.exe
+5. cd ~/.dsh/profiles/<profile> && pnpm install
+```
+
+第 5 步别漏——`node_modules` 不在包里，不重建依赖插件是空壳。
 
 也可以调接口导入，它会解压到 `~/dsh-restore-<时间戳>/`，**不会覆盖你当前的 `~/.dsh`**：
 
