@@ -33,6 +33,8 @@ window.__ModuleLoader__.load({
         open: '打开',
         rename: '改名',
         remove: '删除',
+        mainPackConfirm: '导出当前这个 DSH 的整套安装（约 1 GB，30 秒左右，只能在 Windows 上运行）。继续吗？',
+        mainOnlyHint: '主 Harness 不是存档：只能刷新和封包，不能启动、改名或删除。',
         reveal: '目录',
         isolation: '隔离自检',
         runtime: '运行时',
@@ -116,6 +118,8 @@ window.__ModuleLoader__.load({
         open: 'Open',
         rename: 'Rename',
         remove: 'Delete',
+        mainPackConfirm: 'Export the entire DSH installation you are running (about 1 GB, ~30s, Windows only). Continue?',
+        mainOnlyHint: 'The main Harness is not a save: only refresh and pack are available.',
         reveal: 'Folder',
         isolation: 'Isolation checks',
         runtime: 'Runtime',
@@ -1265,10 +1269,29 @@ window.__ModuleLoader__.load({
       const save = detail.save
       const runtime = save.runtime
       const label = runtimeLabel(runtime)
+      // 主 Harness 是虚拟条目：不落盘、不能启停/改名/删除，只保留「刷新」和「封包」。
+      const isMain = save.kind === 'main'
 
       useEffect(() => {
         setTab('overview')
       }, [save.id])
+
+      // 主 Harness 的「封包」= 导出整套 DSH 安装（Electron 应用，约 1 GB / 30 秒）。
+      // 和存档封包不是一回事：那个导的是 node 运行时，跨平台可还原。
+      const packMain = async () => {
+        if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+          if (!window.confirm(translate('mainPackConfirm'))) return
+        }
+        setBusy('pack')
+        try {
+          const result = await postJson('/dsh-encapsulation/main-harness/export', {})
+          onNotify(translate('packExported') + '：' + (result.file || ''))
+        } catch (error) {
+          onError(error && error.message ? error.message : String(error))
+        } finally {
+          setBusy('')
+        }
+      }
 
       const openUrl = async (url) => {
         try {
@@ -1356,21 +1379,39 @@ window.__ModuleLoader__.load({
             h(Badge, null, save.harness || 'no runtime'),
             h(Badge, { tone: label.tone }, label.text),
           ),
-          h('div', { className: 'dshpcl-detail-path' }, save.file),
           h(
             'div',
-            { className: 'dshpcl-detail-actions' },
-            runtime && runtime.status === 'running'
-              ? h(Btn, { variant: 'primary', icon: 'link', disabled: busy !== '', onClick: () => openRuntime() }, translate('open'))
-              : h(Btn, { variant: 'primary', icon: 'play', disabled: busy !== '' || save.harness === null, onClick: () => act('start') }, translate('start')),
-            runtime && runtime.status === 'running'
-              ? h(Btn, { variant: 'danger', icon: 'stop', disabled: busy !== '', onClick: () => act('stop') }, translate('stop'))
-              : null,
-            h(Btn, { icon: 'refresh', disabled: busy !== '', onClick: () => onReload() }, translate('refresh')),
-            save.harness === null ? h(Btn, { small: true, icon: 'download', onClick: () => onAskInstallRuntime(save) }, translate('installRuntime')) : null,
-            h(Btn, { small: true, onClick: () => onAskRename(save) }, translate('rename')),
-            h(Btn, { small: true, variant: 'danger', icon: 'trash', onClick: () => onAskDelete(save) }, translate('remove')),
+            { className: 'dshpcl-detail-path' },
+            // 主 Harness 没有存档文件，改显安装目录
+            save.file || (isMain && save.harnessInfo ? save.harnessInfo.installDir : ''),
           ),
+          isMain ? h('div', { className: 'dshpcl-muted', style: { marginTop: '6px' } }, translate('mainOnlyHint')) : null,
+          isMain
+            ? h(
+                'div',
+                { className: 'dshpcl-detail-actions' },
+                // 主 Harness 只保留两种能力，其余（启动/停止/改名/删除/装运行时）一律不出现。
+                h(Btn, { icon: 'refresh', disabled: busy !== '', onClick: () => onReload() }, translate('refresh')),
+                h(
+                  Btn,
+                  { small: true, icon: 'download', disabled: busy === 'pack', onClick: packMain },
+                  busy === 'pack' ? translate('loading') : translate('pack'),
+                ),
+              )
+            : h(
+                'div',
+                { className: 'dshpcl-detail-actions' },
+                runtime && runtime.status === 'running'
+                  ? h(Btn, { variant: 'primary', icon: 'link', disabled: busy !== '', onClick: () => openRuntime() }, translate('open'))
+                  : h(Btn, { variant: 'primary', icon: 'play', disabled: busy !== '' || save.harness === null, onClick: () => act('start') }, translate('start')),
+                runtime && runtime.status === 'running'
+                  ? h(Btn, { variant: 'danger', icon: 'stop', disabled: busy !== '', onClick: () => act('stop') }, translate('stop'))
+                  : null,
+                h(Btn, { icon: 'refresh', disabled: busy !== '', onClick: () => onReload() }, translate('refresh')),
+                save.harness === null ? h(Btn, { small: true, icon: 'download', onClick: () => onAskInstallRuntime(save) }, translate('installRuntime')) : null,
+                h(Btn, { small: true, onClick: () => onAskRename(save) }, translate('rename')),
+                h(Btn, { small: true, variant: 'danger', icon: 'trash', onClick: () => onAskDelete(save) }, translate('remove')),
+              ),
           h(
             'div',
             { className: 'dshpcl-status-line' },

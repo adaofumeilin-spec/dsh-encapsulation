@@ -3,6 +3,37 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.5.0] - 2026-12-07
+
+### 新增
+
+- **主 Harness 出现在存档列表里。** 列表顶部固定一条「主 Harness」——就是你正在用的这个 DSH
+  本身（登录 DeepSeek 账号的那个），不用再去猜它是谁、版本多少、装在哪。
+
+  | 操作 | 是否可用 |
+  |---|---|
+  | 刷新 | ✅ 重新探测版本与安装目录 |
+  | 封包 | ✅ 导出整套安装（复用 0.4.0 的整包导出） |
+  | 启动 / 停止 | ❌ 它本来就是运行中的那个进程 |
+  | 改名 / 删除 | ❌ 它不是存档，没有 `*.dsave.json` |
+  | 安装运行时 | ❌ 它就是运行时本体 |
+
+  非 Windows 或非 Electron 打包版时**这条不会出现**，不会给用户一个点不动的假条目。
+
+### 实现
+
+- `lib/mainHarness.js` 新增 `MAIN_HARNESS_ID`、`mainHarnessRow()`、`mainHarnessDetail()`
+- `lib/routes.js`
+  - `/saves` 在真实存档之前插入主 Harness 行
+  - `/save?id=__main__` 返回它的详情
+  - **`loadSave()` 拒绝 `__main__`** —— 所有写操作都经过它，一处拦截覆盖启动/停止/改名/删除/装运行时/装插件
+- `client.js` 加 `isMain` 分支：只渲染「刷新」「封包」，并补一行说明文字
+
+### 测试
+
+- 新增 2 条契约测试：能力白名单必须是 `['refresh','pack']`、详情形状够界面渲染。
+- 测试总数 23 → **25**。
+
 ## [0.4.0] - 2026-12-07
 
 ### 新增

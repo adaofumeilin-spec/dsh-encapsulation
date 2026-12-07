@@ -37,6 +37,21 @@ dsh plugin --profile desktop add file:/path/to/dsh-encapsulation
 默认 `savesDir` 是 `~/.dsh/pcl/saves`，可用 `cordis.patch.yml` 的 `savesDir`
 或环境变量 `DSH_PCL_SAVES_DIR` 改。
 
+## 列表里那条「主 Harness」是什么
+
+打开「存档管理」，列表**最上面**固定有一条「主 Harness」——就是你正在用的这个 DSH 本身
+（登录 DeepSeek 账号的那个）。它不是存档，所以只给你两个操作：
+
+| 操作 | 说明 |
+|---|---|
+| **刷新** | 重新探测版本与安装目录 |
+| **封包** | 导出整套安装（见下一节，约 390 MB） |
+
+启动、停止、改名、删除、安装运行时**一律不提供**——它本来就是正在跑的进程，
+也没有 `*.dsave.json`，改了名或删掉只会让界面骗人。
+
+非 Windows 或非 Electron 打包版（比如从 npm 装的纯 node 版）**这条不会出现**。
+
 ## 导出主 Harness（仅 Windows）
 
 除了导出**存档**，还能把**当前正在运行的整个 DSH 安装**打包带走。
