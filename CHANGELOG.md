@@ -3,6 +3,38 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.0] - 2026-12-07
+
+### 新增
+
+- **导出目录自己定。** 两处都加了「导出到」输入框：
+
+  | 位置 | 控件 |
+  |---|---|
+  | 主 Harness →「封包 + 数据」弹窗 | 「导出到」输入框 |
+  | 存档 →「封包」页签 | 「导出到」输入框 |
+
+  留空 = 默认 `<savesDir>/exports`；填绝对路径 = 导出到指定位置，**不存在会自动创建**。
+
+### 安全
+
+放开"写出 savesDir 之外"是用户明确要求的，但挡掉了最危险的目标：
+
+- 只接受**绝对路径**（相对路径直接拒绝，并提示正确写法）
+- 拒绝系统目录：`C:\Windows`、`C:\Program Files`、`C:\Program Files (x86)`、`C:\ProgramData`
+- 自定义目录时跳过 `savesDir` 约束；**默认目录仍走原校验**，两种模式互不影响
+
+### 接口
+
+```
+POST /dsh-encapsulation/main-harness/export   { ..., outDir?: string }
+POST /dsh-encapsulation/pack/export           { ..., outDir?: string }
+```
+
+### 测试
+
+29 / 29 通过（目录解析的边界情况单独验证过：空值走默认、相对路径拒绝、系统目录拒绝、正常绝对路径通过）。
+
 ## [0.8.1] - 2026-12-07
 
 ### 修复

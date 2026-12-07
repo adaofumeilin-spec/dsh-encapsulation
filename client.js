@@ -42,6 +42,9 @@ window.__ModuleLoader__.load({
         mainSelectAll: '全选',
         mainSelectNone: '全不选',
         mainStartPack: '开始打包',
+        mainOutDir: '导出到',
+        mainOutDirHint: '填绝对路径（例如 F:\\DSH备份），不存在会自动创建；留空则放到存档目录下的 exports。',
+        mainOutDirPlaceholder: '留空 = 默认 exports 目录',
         mainDataTitle: '插件数据（默认全不带）',
         mainDataHint: '插件数据里可能有你在这个插件设置里填的 API Key——默认一个都不带，勾哪个带哪个。',
         mainDataEmpty: '这台机器上还没有任何插件数据目录。',
@@ -140,6 +143,9 @@ window.__ModuleLoader__.load({
         mainSelectAll: 'Select all',
         mainSelectNone: 'Select none',
         mainStartPack: 'Start packing',
+        mainOutDir: 'Save to',
+        mainOutDirHint: 'Absolute path (e.g. D:\\dsh-backup). Created if missing; leave empty for the exports folder under the saves directory.',
+        mainOutDirPlaceholder: 'Empty = default exports folder',
         mainDataTitle: 'Plugin data (none by default)',
         mainDataHint: 'Plugin data may contain API keys you entered in that plugin. Nothing is included unless you tick it.',
         mainDataEmpty: 'No plugin data directories on this machine yet.',
@@ -712,6 +718,8 @@ window.__ModuleLoader__.load({
       const [imported, setImported] = useState(null)
       const [packs, setPacks] = useState([])
       const [manualPath, setManualPath] = useState('')
+      // 导出目录：留空 = 默认（savesDir/exports）
+      const [packOutDir, setPackOutDir] = useState('')
       const fileRef = useRef(null)
 
       const loadPacks = useCallback(async () => {
@@ -732,13 +740,16 @@ window.__ModuleLoader__.load({
       const doExport = async () => {
         setBusy('export')
         try {
-          const data = await postJson('/dsh-encapsulation/pack/export', {
+          const payload = {
             id: saveId,
             includeRuntime: include.runtime,
             includeDeps: include.deps,
             includeSessions: include.sessions,
             includeSecrets: include.secrets,
-          })
+          }
+          // 导出目录：留空走默认（savesDir/exports）
+          if (typeof packOutDir === 'string' && packOutDir.trim() !== '') payload.outDir = packOutDir.trim()
+          const data = await postJson('/dsh-encapsulation/pack/export', payload)
           setExported(data)
           onNotify(translate('packExported') + '：' + data.name)
           await loadPacks()
@@ -816,6 +827,13 @@ window.__ModuleLoader__.load({
               ),
             ),
           ),
+          h('div', { className: 'dshpcl-muted', style: { marginTop: '10px', fontSize: '12px' } }, translate('mainOutDirHint')),
+          h('input', {
+            className: 'dshpcl-input',
+            placeholder: translate('mainOutDirPlaceholder'),
+            value: packOutDir,
+            onChange: (event) => setPackOutDir(event.target.value),
+          }),
           h(
             'div',
             { className: 'dshpcl-pack-actions' },
@@ -1302,6 +1320,8 @@ window.__ModuleLoader__.load({
       const [pickedDeps, setPickedDeps] = useState({})
       const [pickedData, setPickedData] = useState({})
       const [includeSecrets, setIncludeSecrets] = useState(false)
+      // 导出目录：留空 = 默认（savesDir/exports）
+      const [outDir, setOutDir] = useState('')
 
       // 打开弹窗前把插件声明初始化为「全选」
       useEffect(() => {
@@ -1333,6 +1353,8 @@ window.__ModuleLoader__.load({
             body.dataPlugins = Object.keys(pickedData).filter((name) => pickedData[name])
             body.includeSecrets = includeSecrets === true
           }
+          // 导出目录：留空走默认（savesDir/exports）
+          if (outDir.trim() !== '') body.outDir = outDir.trim()
           const result = await postJson('/dsh-encapsulation/main-harness/export', body)
           onNotify(translate('packExported') + '：' + (result.file || ''))
           if (includeUserData && result.includeSecrets) {
@@ -1562,6 +1584,16 @@ window.__ModuleLoader__.load({
                     }),
                     h('span', null, translate('mainIncludeSecrets')),
                   ),
+
+                  // ── 导出目录 ──
+                  h('h3', { style: { fontSize: '13px', marginTop: '14px' } }, translate('mainOutDir')),
+                  h('div', { className: 'dshpcl-muted', style: { marginBottom: '6px', fontSize: '12px' } }, translate('mainOutDirHint')),
+                  h('input', {
+                    className: 'dshpcl-input',
+                    placeholder: translate('mainOutDirPlaceholder'),
+                    value: outDir,
+                    onChange: (event) => setOutDir(event.target.value),
+                  }),
 
                   h(
                     'div',

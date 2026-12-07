@@ -104,6 +104,15 @@ Electron 便携目录，不写注册表、不依赖绝对路径。放 `D:\DeepSe
 POST /dsh-encapsulation/main-harness/import   { "path": "D:/backup.zip" }
 ```
 
+### 导出到哪可以自己定
+
+主 Harness 的弹窗和存档的「封包」页签都有「导出到」输入框：
+
+- **留空** → 默认 `<savesDir>/exports`
+- **填绝对路径**（如 `F:\DSH备份`）→ 导出到那里，不存在会自动创建
+
+只接受绝对路径，并且拒绝 `C:\Windows`、`C:\Program Files` 这类系统目录。
+
 ### 分享给别人时只带他需要的插件
 
 点「封包 + 数据」会弹出一个选择界面：
