@@ -3,6 +3,59 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.0] - 2026-12-07
+
+### 新增
+
+- **打包主 Harness 时逐个勾选要带的插件数据**，避免把别人插件里填的 API Key 带走。
+
+  插件自己的设置（用户在那个插件的设置页里填的 Key）落在 `~/.dsh/data/<插件名>/`。
+  v0.6.0 是全量带走，存在泄露风险。现在改成**白名单制**：
+
+  | 内容 | 默认 | 控制方式 |
+  |---|---|---|
+  | 程序本体 | ✅ 带 | 无（就是迁移的主体） |
+  | 插件配置 / 会话 `profiles` `sessions` | ✅ 带 | 无 |
+  | 插件数据 `data/<插件>` | ❌ **一个都不带** | 界面逐个勾选 |
+  | API 凭据 `.credentials.yaml` | ❌ **不带** | 单独开关 + 强警告 |
+
+- 主 Harness 详情页新增「打包时带上哪些插件数据」区：列出 `data/` 下每个插件及其体积，
+  默认全部不勾。
+
+- `backup.json` 增加审计字段：`plugins`（实际带了哪些）、`includeSecrets`（是否含明文凭据）。
+  拿到一个包就能看出它里面有没有秘密。
+
+### 接口变化
+
+```
+POST /dsh-encapsulation/main-harness/export
+  { includeUserData, plugins?: string[], includeSecrets?: boolean }
+
+GET  /dsh-encapsulation/main-harness/data-options   → { plugins: [{ name, bytes }] }
+```
+
+`plugins` 不传或不是数组 = 整个 `data/` 都不带（最安全的默认值）。
+
+### 同时排除
+
+`market-cache.json`（几 MB 到十几 MB 的市场索引缓存，纯可重建；
+描述文字里还会出现 `api_key` 之类的字样，容易被误判成真密钥）。
+
+### 验证
+
+实测「只勾 dsh-encapsulation、不勾凭据」：
+
+```
+.credentials.yaml     出现 0 次     ← 已排除
+data/dsh-encapsulation 1 条         ← 勾选的带了
+data/dshpcl-workbench  0 条         ← 未勾选，排除
+backup.json           plugins=["dsh-encapsulation"], includeSecrets=false
+```
+
+### 测试
+
+新增 2 条（插件数据枚举、无 data 目录容错）。总数 27 → **29**。
+
 ## [0.6.0] - 2026-12-07
 
 ### 新增

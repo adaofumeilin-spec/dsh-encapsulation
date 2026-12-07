@@ -80,6 +80,38 @@ dsh plugin --profile desktop add file:/path/to/dsh-encapsulation
 POST /dsh-encapsulation/main-harness/import   { "path": "D:/backup.zip" }
 ```
 
+### 别把别人的 API Key 带走
+
+插件自己的设置（你在某个插件的设置页里填的 Key）落在 `~/.dsh/data/<插件名>/`。
+所以打包时**默认一个插件数据都不带**，界面上给你一个列表，勾哪个带哪个：
+
+| 内容 | 默认 |
+|---|---|
+| 程序本体 | ✅ 带 |
+| 插件配置 / 对话 `profiles` `sessions` | ✅ 带 |
+| 插件数据 `data/<插件>` | ❌ 一个都不带（逐个勾选） |
+| API 凭据 `.credentials.yaml` | ❌ 不带（单独开关 + 明文警告） |
+
+打包完在 `<savesDir>/exports/` 的 zip 里有 `backup.json`，能直接看出这份包带了什么：
+
+```json
+{
+  "plugins": ["dsh-encapsulation"],   // 实际带入的插件数据
+  "includeSecrets": false              // 有没有明文凭据
+}
+```
+
+接口层面同样受控：
+
+```
+POST /dsh-encapsulation/main-harness/export
+  { "includeUserData": "essential", "plugins": ["dsh-comfyui"], "includeSecrets": false }
+
+GET  /dsh-encapsulation/main-harness/data-options   → { plugins: [{ name, bytes }] }
+```
+
+`plugins` 不传 = 整个 `data/` 都不带。
+
 ### 为什么不能走「导入封包」
 
 「导入封包」只认存档封包（必须含 `pack.json` + `save.dsave.json`，`format === 'dshpcl.pack/1'`）。

@@ -33,9 +33,14 @@ window.__ModuleLoader__.load({
         open: '打开',
         rename: '改名',
         remove: '删除',
-        mainPackConfirm: '导出整套 DSH + 你的用户数据（插件、对话、凭据），约 730 MB、50 秒左右。\n解压后 .dsh 需放到新机器的用户主目录，且要先关掉正在运行的 DSH。\n继续吗？',
+        mainPackConfirm: '导出整套 DSH + 你的用户数据（插件配置、对话），插件数据按下面勾选的带入。\n约 730 MB、50 秒左右。继续吗？',
         mainPackAppOnly: '只导出程序本体（不含插件与对话），约 390 MB、30 秒左右。\n继续吗？',
         packWithData: '封包 + 数据',
+        mainDataTitle: '打包时带上哪些插件数据',
+        mainDataHint: '插件数据里可能有你在这个插件设置里填的 API Key——默认一个都不带，勾哪个带哪个。',
+        mainDataEmpty: '这台机器上还没有任何插件数据目录。',
+        mainIncludeSecrets: '包含 API 凭据（.credentials.yaml，明文）',
+        mainPackSecretWarn: '⚠ 这个包里含明文 API 凭据，不要分享给别人。',
         mainOnlyHint: '主 Harness 不是存档：只能刷新和封包，不能启动、改名或删除。',
         reveal: '目录',
         isolation: '隔离自检',
@@ -120,9 +125,14 @@ window.__ModuleLoader__.load({
         open: 'Open',
         rename: 'Rename',
         remove: 'Delete',
-        mainPackConfirm: 'Export the whole DSH plus your user data (plugins, conversations, credentials), about 730 MB / ~50s.\nAfter unzipping, .dsh must go to the new machine\'s home directory, and DSH must be closed first.\nContinue?',
+        mainPackConfirm: 'Export the whole DSH plus your user data (plugin configs, conversations); plugin data only for the boxes ticked below.\nAbout 730 MB / ~50s. Continue?',
         mainPackAppOnly: 'Export the app only (no plugins or conversations), about 390 MB / ~30s.\nContinue?',
         packWithData: 'Pack + data',
+        mainDataTitle: 'Plugin data to include',
+        mainDataHint: 'Plugin data may contain API keys you entered in that plugin. Nothing is included unless you tick it.',
+        mainDataEmpty: 'No plugin data directories on this machine yet.',
+        mainIncludeSecrets: 'Include API credentials (.credentials.yaml, plaintext)',
+        mainPackSecretWarn: '⚠ This pack contains plaintext API credentials. Do not share it.',
         mainOnlyHint: 'The main Harness is not a save: only refresh and pack are available.',
         reveal: 'Folder',
         isolation: 'Isolation checks',
@@ -1275,6 +1285,9 @@ window.__ModuleLoader__.load({
       const label = runtimeLabel(runtime)
       // 主 Harness 是虚拟条目：不落盘、不能启停/改名/删除，只保留「刷新」和「封包」。
       const isMain = save.kind === 'main'
+      // 打包时勾选哪些插件数据、要不要带明文凭据。默认全不带——这是最安全的默认值。
+      const [pickedPlugins, setPickedPlugins] = useState({})
+      const [includeSecrets, setIncludeSecrets] = useState(false)
 
       useEffect(() => {
         setTab('overview')
@@ -1282,7 +1295,7 @@ window.__ModuleLoader__.load({
 
       // 主 Harness 的「封包」= 导出整套 DSH 安装（Electron 应用，约 1 GB / 30 秒）。
       // 和存档封包不是一回事：那个导的是 node 运行时，跨平台可还原。
-      // includeUserData=true 时连 profile / 会话 / 凭据一起打（约 730 MB）。
+      // includeUserData=true 时连 profile / 会话一起打；插件数据按勾选、凭据按开关。
       const packMain = async (includeUserData) => {
         const tip = includeUserData ? translate('mainPackConfirm') : translate('mainPackAppOnly')
         if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
@@ -1290,10 +1303,17 @@ window.__ModuleLoader__.load({
         }
         setBusy('pack')
         try {
-          const result = await postJson('/dsh-encapsulation/main-harness/export', {
-            includeUserData: includeUserData ? 'essential' : false,
-          })
+          const body = { includeUserData: includeUserData ? 'essential' : false }
+          if (includeUserData) {
+            // 只带用户勾选的插件数据；一个都没勾就不带 data 目录
+            body.plugins = Object.keys(pickedPlugins).filter((name) => pickedPlugins[name])
+            body.includeSecrets = includeSecrets === true
+          }
+          const result = await postJson('/dsh-encapsulation/main-harness/export', body)
           onNotify(translate('packExported') + '：' + (result.file || ''))
+          if (includeUserData && result.includeSecrets) {
+            onNotify(translate('mainPackSecretWarn'))
+          }
         } catch (error) {
           onError(error && error.message ? error.message : String(error))
         } finally {
@@ -1425,6 +1445,41 @@ window.__ModuleLoader__.load({
                 h(Btn, { small: true, onClick: () => onAskRename(save) }, translate('rename')),
                 h(Btn, { small: true, variant: 'danger', icon: 'trash', onClick: () => onAskDelete(save) }, translate('remove')),
               ),
+          isMain
+            ? h(
+                'div',
+                { className: 'dshpcl-card', style: { marginTop: '12px' } },
+                h('h3', null, translate('mainDataTitle')),
+                h('div', { className: 'dshpcl-muted', style: { marginBottom: '10px' } }, translate('mainDataHint')),
+                (save.dataPlugins || []).length === 0
+                  ? h('div', { className: 'dshpcl-muted' }, translate('mainDataEmpty'))
+                  : (save.dataPlugins || []).map((item) =>
+                      h(
+                        'label',
+                        { key: item.name, style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 0', fontSize: '13px' } },
+                        h('input', {
+                          type: 'checkbox',
+                          checked: pickedPlugins[item.name] === true,
+                          onChange: (event) => {
+                            const next = event.target.checked
+                            setPickedPlugins((prev) => ({ ...prev, [item.name]: next }))
+                          },
+                        }),
+                        h('span', null, item.name + ' · ' + (item.bytes / 1024 / 1024).toFixed(1) + ' MB'),
+                      ),
+                    ),
+                h(
+                  'label',
+                  { style: { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed var(--dp-line)', fontSize: '13px' } },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: includeSecrets,
+                    onChange: (event) => setIncludeSecrets(event.target.checked),
+                  }),
+                  h('span', null, translate('mainIncludeSecrets')),
+                ),
+              )
+            : null,
           h(
             'div',
             { className: 'dshpcl-status-line' },

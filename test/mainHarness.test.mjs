@@ -6,6 +6,7 @@ import test from 'node:test'
 
 import {
   detectMainHarness,
+  listDataPlugins,
   mainHarnessDetail,
   mainHarnessRow,
   readAsarJson,
@@ -61,6 +62,36 @@ test('readMainHarnessPlugins：找不到装了本插件的 profile 时返回空�
     assert.equal(result.total, 0)
     assert.equal(result.profile, null)
     assert.deepEqual(result.plugins, [])
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('listDataPlugins：列出 data/ 下的插件目录并按体积降序，忽略散文件', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-data-'))
+  try {
+    const dataDir = join(home, '.dsh', 'data')
+    await mkdir(join(dataDir, 'small-plug'), { recursive: true })
+    await writeFile(join(dataDir, 'small-plug', 'a.json'), 'x'.repeat(100), 'utf8')
+    await mkdir(join(dataDir, 'big-plug'), { recursive: true })
+    await writeFile(join(dataDir, 'big-plug', 'b.json'), 'x'.repeat(5000), 'utf8')
+    // 散文件不是插件数据，应被忽略
+    await writeFile(join(dataDir, 'loose.txt'), 'x', 'utf8')
+
+    const list = listDataPlugins(home)
+    assert.equal(list.length, 2, '只统计目录，散文件不算')
+    assert.equal(list[0].name, 'big-plug', '按体积降序')
+    assert.ok(list[0].bytes >= 5000)
+    assert.ok(list[1].bytes >= 100)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('listDataPlugins：没有 data 目录时返回空数组而不是抛错', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-data-empty-'))
+  try {
+    assert.deepEqual(listDataPlugins(home), [])
   } finally {
     await rm(home, { recursive: true, force: true })
   }
