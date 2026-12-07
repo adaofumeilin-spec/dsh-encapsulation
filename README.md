@@ -80,6 +80,20 @@ dsh plugin --profile desktop add file:/path/to/dsh-encapsulation
 POST /dsh-encapsulation/main-harness/import   { "path": "D:/backup.zip" }
 ```
 
+### 分享给别人时只带他需要的插件
+
+点「封包 + 数据」会弹出一个选择界面：
+
+| 区块 | 默认 | 说明 |
+|---|---|---|
+| **插件声明** | ✅ **全选** | 取消的不会写进 `package.json`，对方 `pnpm install` 时也不会装 |
+| **插件数据** | ❌ 全不选 | 插件自己的设置，可能含你填的 API Key |
+| **凭据** | ❌ 不带 | `.credentials.yaml`，勾了会明文打包 |
+
+有「全选 / 全不选」按钮。`dsh-encapsulation` 本身永远保留——否则对方装完打不开「存档管理」。
+
+对方拿到包后按 `package.json` 里的声明装插件，没勾的插件他根本不会看到。
+
 ### 别把别人的 API Key 带走
 
 插件自己的设置（你在某个插件的设置页里填的 Key）落在 `~/.dsh/data/<插件名>/`。

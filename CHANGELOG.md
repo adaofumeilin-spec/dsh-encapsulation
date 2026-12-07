@@ -3,6 +3,50 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.8.0] - 2026-12-07
+
+### 新增
+
+- **打包时弹出选择界面，逐个勾选要带的插件（默认全选）。**
+
+  分享给别人的包不必带上全部 26 个插件。点「封包 + 数据」后弹窗里分三块：
+
+  | 区块 | 默认 | 作用 |
+  |---|---|---|
+  | **插件声明** | ✅ **全选** | 取消的不会写进 profile 的 `package.json`，对方 `pnpm install` 时也不会装 |
+  | **插件数据** | ❌ 全不选 | 插件自己的设置（可能含用户填的 API Key） |
+  | **凭据** | ❌ 不带 | `.credentials.yaml`，单独开关 + 明文警告 |
+
+  另有「全选 / 全不选」快捷键。`dsh-encapsulation` 永远保留——去掉后对方装完打不开「存档管理」。
+
+### 实现
+
+- 新增 `buildFilteredProfilePackage()`：生成只声明选中插件的 `package.json`，
+  `dsh.profile.bundles`（DSH 内核装配顺序）原样保留，动它会整个 profile 起不来。
+- 打包时把过滤版放进 staging，与原文件**同路径**进包，解压时后者覆盖前者。
+- 实测 bsdtar 和 PowerShell `Expand-Archive` 都会覆盖，过滤版确实生效。
+
+### 踩到的坑
+
+`--exclude` 是**全局模式匹配**——用它排除原 `package.json` 时，
+staging 里那份**同路径**的文件也被一起排掉了，结果包里一份都没有。
+改成两份都进包、靠解压覆盖解决。
+
+### 接口
+
+```
+POST /main-harness/export
+  { includeUserData, plugins?: string[], dataPlugins?: string[], includeSecrets?: boolean }
+
+GET  /main-harness/data-options  → { plugins: [{ name, bytes }] }
+```
+
+`save.declaredPlugins` 一并返回给界面做勾选列表。
+
+### 测试
+
+29 / 29 通过。
+
 ## [0.7.0] - 2026-12-07
 
 ### 新增

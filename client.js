@@ -36,7 +36,13 @@ window.__ModuleLoader__.load({
         mainPackConfirm: '导出整套 DSH + 你的用户数据（插件配置、对话），插件数据按下面勾选的带入。\n约 730 MB、50 秒左右。继续吗？',
         mainPackAppOnly: '只导出程序本体（不含插件与对话），约 390 MB、30 秒左右。\n继续吗？',
         packWithData: '封包 + 数据',
-        mainDataTitle: '打包时带上哪些插件数据',
+        mainPackTitle: '打包内容',
+        mainPackDeps: '插件（默认全选）',
+        mainPackDepsHint: '取消勾选的插件不会写进包，对方 pnpm install 时也不会装。dsh-encapsulation 本身永远保留。',
+        mainSelectAll: '全选',
+        mainSelectNone: '全不选',
+        mainStartPack: '开始打包',
+        mainDataTitle: '插件数据（默认全不带）',
         mainDataHint: '插件数据里可能有你在这个插件设置里填的 API Key——默认一个都不带，勾哪个带哪个。',
         mainDataEmpty: '这台机器上还没有任何插件数据目录。',
         mainIncludeSecrets: '包含 API 凭据（.credentials.yaml，明文）',
@@ -128,7 +134,13 @@ window.__ModuleLoader__.load({
         mainPackConfirm: 'Export the whole DSH plus your user data (plugin configs, conversations); plugin data only for the boxes ticked below.\nAbout 730 MB / ~50s. Continue?',
         mainPackAppOnly: 'Export the app only (no plugins or conversations), about 390 MB / ~30s.\nContinue?',
         packWithData: 'Pack + data',
-        mainDataTitle: 'Plugin data to include',
+        mainPackTitle: 'Package contents',
+        mainPackDeps: 'Plugins (all selected by default)',
+        mainPackDepsHint: 'Unchecked plugins are left out of the pack, so the recipient will not install them either. dsh-encapsulation itself is always kept.',
+        mainSelectAll: 'Select all',
+        mainSelectNone: 'Select none',
+        mainStartPack: 'Start packing',
+        mainDataTitle: 'Plugin data (none by default)',
         mainDataHint: 'Plugin data may contain API keys you entered in that plugin. Nothing is included unless you tick it.',
         mainDataEmpty: 'No plugin data directories on this machine yet.',
         mainIncludeSecrets: 'Include API credentials (.credentials.yaml, plaintext)',
@@ -1285,9 +1297,19 @@ window.__ModuleLoader__.load({
       const label = runtimeLabel(runtime)
       // 主 Harness 是虚拟条目：不落盘、不能启停/改名/删除，只保留「刷新」和「封包」。
       const isMain = save.kind === 'main'
-      // 打包时勾选哪些插件数据、要不要带明文凭据。默认全不带——这是最安全的默认值。
-      const [pickedPlugins, setPickedPlugins] = useState({})
+      // 打包弹窗：插件声明默认全选（用户可取消），插件数据默认全不选，凭据默认不带。
+      const [showPack, setShowPack] = useState(false)
+      const [pickedDeps, setPickedDeps] = useState({})
+      const [pickedData, setPickedData] = useState({})
       const [includeSecrets, setIncludeSecrets] = useState(false)
+
+      // 打开弹窗前把插件声明初始化为「全选」
+      useEffect(() => {
+        if (!isMain) return
+        const next = {}
+        for (const dep of save.declaredPlugins || []) next[dep.id] = true
+        setPickedDeps(next)
+      }, [isMain, save.id])
 
       useEffect(() => {
         setTab('overview')
@@ -1305,8 +1327,10 @@ window.__ModuleLoader__.load({
         try {
           const body = { includeUserData: includeUserData ? 'essential' : false }
           if (includeUserData) {
-            // 只带用户勾选的插件数据；一个都没勾就不带 data 目录
-            body.plugins = Object.keys(pickedPlugins).filter((name) => pickedPlugins[name])
+            // 插件声明：用户勾选的那些（默认全选）
+            body.plugins = Object.keys(pickedDeps).filter((id) => pickedDeps[id])
+            // 插件数据：只带勾选的；一个都没勾就不带 data
+            body.dataPlugins = Object.keys(pickedData).filter((name) => pickedData[name])
             body.includeSecrets = includeSecrets === true
           }
           const result = await postJson('/dsh-encapsulation/main-harness/export', body)
@@ -1427,7 +1451,7 @@ window.__ModuleLoader__.load({
                 ),
                 h(
                   Btn,
-                  { small: true, icon: 'download', disabled: busy === 'pack', onClick: () => packMain(true) },
+                  { small: true, icon: 'download', disabled: busy === 'pack', onClick: () => setShowPack(true) },
                   busy === 'pack' ? translate('loading') : translate('packWithData'),
                 ),
               )
@@ -1445,38 +1469,116 @@ window.__ModuleLoader__.load({
                 h(Btn, { small: true, onClick: () => onAskRename(save) }, translate('rename')),
                 h(Btn, { small: true, variant: 'danger', icon: 'trash', onClick: () => onAskDelete(save) }, translate('remove')),
               ),
-          isMain
+          isMain && showPack
             ? h(
                 'div',
-                { className: 'dshpcl-card', style: { marginTop: '12px' } },
-                h('h3', null, translate('mainDataTitle')),
-                h('div', { className: 'dshpcl-muted', style: { marginBottom: '10px' } }, translate('mainDataHint')),
-                (save.dataPlugins || []).length === 0
-                  ? h('div', { className: 'dshpcl-muted' }, translate('mainDataEmpty'))
-                  : (save.dataPlugins || []).map((item) =>
-                      h(
-                        'label',
-                        { key: item.name, style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 0', fontSize: '13px' } },
-                        h('input', {
-                          type: 'checkbox',
-                          checked: pickedPlugins[item.name] === true,
-                          onChange: (event) => {
-                            const next = event.target.checked
-                            setPickedPlugins((prev) => ({ ...prev, [item.name]: next }))
-                          },
-                        }),
-                        h('span', null, item.name + ' · ' + (item.bytes / 1024 / 1024).toFixed(1) + ' MB'),
-                      ),
-                    ),
+                {
+                  className: 'dshpcl-overlay',
+                  onMouseDown: (event) => {
+                    if (event.target === event.currentTarget) setShowPack(false)
+                  },
+                },
                 h(
-                  'label',
-                  { style: { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed var(--dp-line)', fontSize: '13px' } },
-                  h('input', {
-                    type: 'checkbox',
-                    checked: includeSecrets,
-                    onChange: (event) => setIncludeSecrets(event.target.checked),
-                  }),
-                  h('span', null, translate('mainIncludeSecrets')),
+                  'div',
+                  {
+                    className: 'dshpcl-dialog',
+                    style: { width: 'min(620px, 100%)', maxHeight: '82vh', overflow: 'auto' },
+                    role: 'dialog',
+                    'aria-modal': 'true',
+                  },
+                  h('h2', null, translate('mainPackTitle')),
+
+                  // ── 插件声明（默认全选）──
+                  h('h3', { style: { fontSize: '13px', marginTop: '4px' } }, translate('mainPackDeps')),
+                  h('div', { className: 'dshpcl-muted', style: { marginBottom: '6px', fontSize: '12px' } }, translate('mainPackDepsHint')),
+                  h(
+                    'div',
+                    { style: { display: 'flex', gap: '6px', marginBottom: '8px' } },
+                    h(Btn, {
+                      small: true,
+                      onClick: () => {
+                        const next = {}
+                        for (const dep of save.declaredPlugins || []) next[dep.id] = true
+                        setPickedDeps(next)
+                      },
+                    }, translate('mainSelectAll')),
+                    h(Btn, { small: true, onClick: () => setPickedDeps({}) }, translate('mainSelectNone')),
+                  ),
+                  h(
+                    'div',
+                    { style: { maxHeight: '200px', overflow: 'auto', border: '1px solid var(--dp-line)', borderRadius: '8px', padding: '8px 10px' } },
+                    (save.declaredPlugins || []).length === 0
+                      ? h('div', { className: 'dshpcl-muted' }, translate('mainDataEmpty'))
+                      : (save.declaredPlugins || []).map((dep) =>
+                          h(
+                            'label',
+                            { key: dep.id, style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '3px 0', fontSize: '13px' } },
+                            h('input', {
+                              type: 'checkbox',
+                              checked: pickedDeps[dep.id] === true,
+                              onChange: (event) => {
+                                const next = event.target.checked
+                                setPickedDeps((prev) => ({ ...prev, [dep.id]: next }))
+                              },
+                            }),
+                            h('span', null, dep.id),
+                          ),
+                        ),
+                  ),
+
+                  // ── 插件数据（默认全不选）──
+                  h('h3', { style: { fontSize: '13px', marginTop: '14px' } }, translate('mainDataTitle')),
+                  h('div', { className: 'dshpcl-muted', style: { marginBottom: '6px', fontSize: '12px' } }, translate('mainDataHint')),
+                  h(
+                    'div',
+                    { style: { maxHeight: '140px', overflow: 'auto', border: '1px solid var(--dp-line)', borderRadius: '8px', padding: '8px 10px' } },
+                    (save.dataPlugins || []).length === 0
+                      ? h('div', { className: 'dshpcl-muted' }, translate('mainDataEmpty'))
+                      : (save.dataPlugins || []).map((item) =>
+                          h(
+                            'label',
+                            { key: item.name, style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '3px 0', fontSize: '13px' } },
+                            h('input', {
+                              type: 'checkbox',
+                              checked: pickedData[item.name] === true,
+                              onChange: (event) => {
+                                const next = event.target.checked
+                                setPickedData((prev) => ({ ...prev, [item.name]: next }))
+                              },
+                            }),
+                            h('span', null, item.name + ' · ' + (item.bytes / 1024 / 1024).toFixed(1) + ' MB'),
+                          ),
+                        ),
+                  ),
+
+                  // ── 凭据 ──
+                  h(
+                    'label',
+                    { style: { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '14px', paddingTop: '10px', borderTop: '1px dashed var(--dp-line)', fontSize: '13px' } },
+                    h('input', {
+                      type: 'checkbox',
+                      checked: includeSecrets,
+                      onChange: (event) => setIncludeSecrets(event.target.checked),
+                    }),
+                    h('span', null, translate('mainIncludeSecrets')),
+                  ),
+
+                  h(
+                    'div',
+                    { className: 'dshpcl-dialog-actions' },
+                    h(Btn, { onClick: () => setShowPack(false) }, translate('cancel')),
+                    h(
+                      Btn,
+                      {
+                        variant: 'primary',
+                        onClick: () => {
+                          setShowPack(false)
+                          packMain(true)
+                        },
+                      },
+                      translate('mainStartPack'),
+                    ),
+                  ),
                 ),
               )
             : null,
