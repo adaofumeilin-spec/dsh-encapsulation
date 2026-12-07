@@ -3,6 +3,55 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.11.0] - 2026-12-07
+
+### 修复
+
+- **解压后没有插件（必须先 `pnpm install` 才能用）。**
+
+  之前把 `.dsh/profiles/*/node_modules` 整片排除了，理由是 pnpm 依赖层有断链、
+  bsdtar 会 `Cannot stat`。但实测下来这个理由站不住：
+
+  | 目录 | 实际情况 |
+  |---|---|
+  | `.dsh/profiles/node_modules`（共享层） | 58 个断链，`.pnpm` 实体目录已空 —— **废弃层** |
+  | `.dsh/profiles/desktop/node_modules` | 54 项实体，191 MB，**所有插件本体都在** |
+
+  只有共享层是坏的。各 profile 自己的 `node_modules` 是完好的实体。
+
+  **修复**：
+  - 共享层 `.dsh/profiles/node_modules` 整层排除（本来就没内容）
+  - 各 profile 的 `node_modules` **保留**——这才是插件本体
+  - 里面个别断链（本地 `link:` 插件，如 `dshpcl-workbench`）由新增的
+    `findBrokenLinks()` 动态按名排除，不再让整个打包失败
+
+  **实测**：821 MB → **967 MB**（+146 MB），插件条目 13762 条：
+
+  ```
+  dsh-ppt              124 条
+  @liustack/modlens    290 条
+  dsh-blender-plugin  1172 条
+  dshpcl-workbench       0 条  ← 本地 link 断链，正确跳过
+  ```
+
+  **结果：解压后插件直接可用，不再需要 `pnpm install`。**
+
+- **取消勾选的插件，代码没被一起排除。**
+
+  之前只过滤 `package.json` 的声明，`node_modules` 里的代码还在，
+  造成"声明里没有、目录里有"的矛盾状态——行为取决于宿主是读声明还是扫目录。
+
+  现在未勾选的插件**声明和代码都不带**（只排 profile dependencies 里声明过的名字，
+  不碰 `acorn`、`argparse` 这类传递依赖）。
+
+  **实测**：只勾 `dsh-ppt` + `dsh-comfyui` 时，
+  `dsh-vm-control` / `dsh-blender-plugin` / `dsh-context` 均为 0 条，
+  传递依赖 `acorn`（13 条）、`argparse`（18 条）正常保留。
+
+### 测试
+
+新增 2 条（断链识别、目录不存在容错）。总数 41 → **43**。
+
 ## [0.10.1] - 2026-12-07
 
 针对 0.10.0 实测报告（用户反馈）的四个问题。
