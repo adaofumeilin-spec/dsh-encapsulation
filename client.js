@@ -36,6 +36,8 @@ window.__ModuleLoader__.load({
         mainPackConfirm: '导出整套 DSH + 你的用户数据（插件配置、对话），插件数据按下面勾选的带入。\n约 730 MB、50 秒左右。继续吗？',
         mainPackAppOnly: '只导出程序本体（不含插件与对话），约 390 MB、30 秒左右。\n继续吗？',
         packWithData: '封包 + 数据',
+        mainWithUserData: '包含用户数据（插件、对话、凭据）',
+        mainWithUserDataHint: '不勾 = 只打程序本体（约 387 MB），相当于只装一个干净的 DSH；勾上才会出现下面这些选项。',
         mainPackTitle: '打包内容',
         mainPackDeps: '插件（默认全选）',
         mainPackDepsHint: '取消勾选的插件不会写进包，对方 pnpm install 时也不会装。dsh-encapsulation 本身永远保留。',
@@ -141,6 +143,8 @@ window.__ModuleLoader__.load({
         mainPackConfirm: 'Export the whole DSH plus your user data (plugin configs, conversations); plugin data only for the boxes ticked below.\nAbout 730 MB / ~50s. Continue?',
         mainPackAppOnly: 'Export the app only (no plugins or conversations), about 390 MB / ~30s.\nContinue?',
         packWithData: 'Pack + data',
+        mainWithUserData: 'Include user data (plugins, conversations, credentials)',
+        mainWithUserDataHint: 'Unchecked = app only (~387 MB), a clean DSH with no plugins or history. The options below only apply when checked.',
         mainPackTitle: 'Package contents',
         mainPackDeps: 'Plugins (all selected by default)',
         mainPackDepsHint: 'Unchecked plugins are left out of the pack, so the recipient will not install them either. dsh-encapsulation itself is always kept.',
@@ -1336,6 +1340,9 @@ window.__ModuleLoader__.load({
       const isMain = save.kind === 'main'
       // 打包弹窗：插件声明默认全选（用户可取消），插件数据默认全不选，凭据默认不带。
       const [showPack, setShowPack] = useState(false)
+      // 是否把用户数据（profiles / sessions / 凭据）一起打进包。
+      // 关掉 = 只打程序本体（约 387 MB），相当于原来那个单独的「封包」按钮。
+      const [withUserData, setWithUserData] = useState(true)
       const [pickedDeps, setPickedDeps] = useState({})
       const [pickedData, setPickedData] = useState({})
       const [includeSecrets, setIncludeSecrets] = useState(false)
@@ -1495,11 +1502,9 @@ window.__ModuleLoader__.load({
                 { className: 'dshpcl-detail-actions' },
                 // 主 Harness 只保留两种能力，其余（启动/停止/改名/删除/装运行时）一律不出现。
                 h(Btn, { icon: 'refresh', disabled: busy !== '', onClick: () => onReload() }, translate('refresh')),
-                h(
-                  Btn,
-                  { small: true, icon: 'download', disabled: busy === 'pack', onClick: () => packMain(false) },
-                  busy === 'pack' ? translate('loading') : translate('pack'),
-                ),
+                // 只留一个封包入口：点开弹窗再选「要不要带用户数据」。
+                // 之前是两个平级按钮（封包 / 封包+数据），共用 busy==='pack' 状态，
+                // 点其中一个会让另一个也显示"读取中"，看起来像卡死。
                 h(
                   Btn,
                   { small: true, icon: 'download', disabled: busy === 'pack', onClick: () => setShowPack(true) },
@@ -1538,6 +1543,25 @@ window.__ModuleLoader__.load({
                     'aria-modal': 'true',
                   },
                   h('h2', null, translate('mainPackTitle')),
+
+                  // ── 总开关：要不要带用户数据 ──
+                  h(
+                    'label',
+                    { style: { display: 'flex', alignItems: 'center', gap: '8px', margin: '2px 0 4px', fontSize: '13px', fontWeight: '600' } },
+                    h('input', {
+                      type: 'checkbox',
+                      checked: withUserData,
+                      onChange: (event) => setWithUserData(event.target.checked),
+                    }),
+                    h('span', null, translate('mainWithUserData')),
+                  ),
+                  h('div', { className: 'dshpcl-muted', style: { marginBottom: '8px', fontSize: '12px' } }, translate('mainWithUserDataHint')),
+
+                  // ── 只在「包含用户数据」时才有意义的选项 ──
+                  withUserData
+                    ? h(
+                        'div',
+                        { style: { display: 'contents' } },
 
                   // ── 插件声明（默认全选）──
                   h('h3', { style: { fontSize: '13px', marginTop: '4px' } }, translate('mainPackDeps')),
@@ -1613,6 +1637,8 @@ window.__ModuleLoader__.load({
                     }),
                     h('span', null, translate('mainIncludeSecrets')),
                   ),
+                        )
+                      : null,
 
                   // ── 文件名 + 导出目录 ──
                   h('h3', { style: { fontSize: '13px', marginTop: '14px' } }, translate('mainFileName')),
@@ -1643,7 +1669,7 @@ window.__ModuleLoader__.load({
                         variant: 'primary',
                         onClick: () => {
                           setShowPack(false)
-                          packMain(true)
+                          packMain(withUserData)
                         },
                       },
                       translate('mainStartPack'),
