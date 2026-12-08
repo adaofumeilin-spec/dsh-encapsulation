@@ -3,6 +3,28 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.12.3] - 2026-12-08
+
+### 修复
+
+- **移除主 Harness 的「导入备份」按钮（点了没反应）。**
+
+  0.12.1 加的这个按钮用 `window.prompt()` 收路径，但 **Electron 的渲染进程不支持
+  `window.prompt()`**——调用只会拿到 `null`，代码直接 `return`，用户看到的就是
+  "按钮点了不动"。
+
+  与其换成自定义弹窗，不如直接移除：主 Harness 备份的正确用法本来就是
+  **解压替换 `.dsh`**（0.12.0 起的包里还自带 `启动 DSH.cmd` 做这件事），
+  不需要经过插件。
+
+  后端 `POST /main-harness/import` 接口保留，将来若要接 UI 再用。
+
+### 主 Harness 现在只剩三个按钮
+
+```
+刷新    封包    封包 + 数据
+```
+
 ## [0.12.2] - 2026-12-08
 
 ### 修复

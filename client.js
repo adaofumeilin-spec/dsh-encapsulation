@@ -42,9 +42,6 @@ window.__ModuleLoader__.load({
         mainSelectAll: '全选',
         mainSelectNone: '全不选',
         mainStartPack: '开始打包',
-        mainImport: '导入备份',
-        mainImportPrompt: '填别人给你的主 Harness 备份（harness-*.zip）的完整路径，例如 D:\\微信\\xxx\\harness-0.2.2-rc.5-xxx.zip\n\n注意：这不是「导入封包」——那个只认 .dsavepack.zip。这个会解压到 ~\\dsh-restore-<时间戳>\\，不会动你现在的 .dsh。',
-        mainImportDone: '已解压到',
         mainOutDir: '导出到',
         mainOutDirHint: '填绝对路径（例如 F:\\DSH备份），不存在会自动创建；留空则放到存档目录下的 exports。',
         mainOutDirPlaceholder: '留空 = 默认 exports 目录',
@@ -146,9 +143,6 @@ window.__ModuleLoader__.load({
         mainSelectAll: 'Select all',
         mainSelectNone: 'Select none',
         mainStartPack: 'Start packing',
-        mainImport: 'Import backup',
-        mainImportPrompt: 'Full path of a main Harness backup (harness-*.zip), e.g. D:\\path\\harness-0.2.2-rc.5-xxx.zip\n\nNote: this is NOT "Import pack" — that one only accepts .dsavepack.zip. This unzips to ~\\dsh-restore-<timestamp>\\ and leaves your .dsh untouched.',
-        mainImportDone: 'Extracted to',
         mainOutDir: 'Save to',
         mainOutDirHint: 'Absolute path (e.g. D:\\dsh-backup). Created if missing; leave empty for the exports folder under the saves directory.',
         mainOutDirPlaceholder: 'Empty = default exports folder',
@@ -1344,28 +1338,6 @@ window.__ModuleLoader__.load({
       // 主 Harness 的「封包」= 导出整套 DSH 安装（Electron 应用，约 1 GB / 30 秒）。
       // 和存档封包不是一回事：那个导的是 node 运行时，跨平台可还原。
       // includeUserData=true 时连 profile / 会话一起打；插件数据按勾选、凭据按开关。
-      // 导入别人的主 Harness 备份（几 GB 的整包）。
-      // 走 /main-harness/import：解压到 ~/dsh-restore-<时间戳>/，**绝不覆盖当前 ~/.dsh**。
-      // 只接受本机路径——这么大的包不适合走 base64 上传。
-      const importMain = async () => {
-        let path = ''
-        if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
-          path = window.prompt(translate('mainImportPrompt'), '') || ''
-        }
-        path = path.trim()
-        if (path === '') return
-        setBusy('import')
-        try {
-          const result = await postJson('/dsh-encapsulation/main-harness/import', { path })
-          onNotify(translate('mainImportDone') + '：' + (result.restoredTo || ''))
-          if (result.hint) onNotify(result.hint)
-        } catch (error) {
-          onError(error && error.message ? error.message : String(error))
-        } finally {
-          setBusy('')
-        }
-      }
-
       const packMain = async (includeUserData) => {
         const tip = includeUserData ? translate('mainPackConfirm') : translate('mainPackAppOnly')
         if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
@@ -1506,13 +1478,6 @@ window.__ModuleLoader__.load({
                   Btn,
                   { small: true, icon: 'download', disabled: busy === 'pack', onClick: () => setShowPack(true) },
                   busy === 'pack' ? translate('loading') : translate('packWithData'),
-                ),
-                // 导入别人的主 Harness 备份（harness-*.zip）
-                // 它和「导入封包」不是一回事：那个要 pack.json，这个解压到独立目录、不碰当前 .dsh
-                h(
-                  Btn,
-                  { small: true, icon: 'upload', disabled: busy === 'import', onClick: () => importMain() },
-                  busy === 'import' ? translate('loading') : translate('mainImport'),
                 ),
               )
             : h(
