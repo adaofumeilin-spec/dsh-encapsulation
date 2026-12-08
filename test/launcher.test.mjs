@@ -31,21 +31,45 @@ test('启动器：关键路径与命令都在', () => {
 })
 
 test('启动器：覆盖前必须先备份，不能直接删用户配置', () => {
-  // 备份动作必须在部署动作之前
   const backupAt = LAUNCHER_SCRIPT.indexOf('move "%DST%" "%DST%.bak-')
-  const deployAt = LAUNCHER_SCRIPT.indexOf('xcopy "%SRC%"')
+  const deployAt = LAUNCHER_SCRIPT.indexOf('xcopy')
   assert.ok(backupAt > 0, '应有改名备份的动作')
   assert.ok(deployAt > 0, '应有 xcopy 部署动作')
   assert.ok(backupAt < deployAt, '备份必须发生在部署之前')
-  // 不能出现直接删除
   assert.ok(!/rmdir\s+\/s\s+\/q\s+"%DST%"/i.test(LAUNCHER_SCRIPT), '不应直接删掉用户的 .dsh')
 })
 
 test('启动器：缺目录 / 缺 exe / 备份失败 / 复制失败 都有提示分支', () => {
-  for (const label of [':no_src', ':no_app', ':backup_fail', ':copy_fail']) {
+  for (const label of [':no_src', ':no_app', ':backup_fail', ':copy_fail', ':refuse']) {
     assert.ok(LAUNCHER_SCRIPT.includes(label), '缺少错误分支：' + label)
   }
-  // 出错时要停下来让用户看到，不能一闪而过
-  const pauses = (LAUNCHER_SCRIPT.match(/^pause$/gm) || []).length
-  assert.ok(pauses >= 4, '每个错误分支都应 pause，实际 ' + pauses + ' 处')
+})
+
+test('启动器：所有提示都用弹窗，且走 -EncodedCommand 避免中文乱码', () => {
+  // 不能再回到 echo/pause：控制台提示用户看不到，且中文在 cscript/VBS 里会乱码
+  assert.ok(!/^pause$/m.test(LAUNCHER_SCRIPT), '不应再用 pause 等按键')
+  assert.ok(!LAUNCHER_SCRIPT.includes('.vbs'), '不应再生成 VBS 文件')
+
+  // -EncodedCommand 是 UTF-16LE Base64，纯 ASCII，彻底绕开代码页问题。
+  // 6 个弹窗：询问覆盖、拒绝、缺 .dsh、缺 exe、备份失败、复制失败
+  const popups = (LAUNCHER_SCRIPT.match(/-EncodedCommand/g) || []).length
+  assert.equal(popups, 6, '应有 6 处弹窗，实际 ' + popups)
+})
+
+test('启动器：覆盖与否的分支判断正确（Yes 才覆盖，否则退出）', () => {
+  assert.ok(LAUNCHER_SCRIPT.includes('if "%ANS%"=="Yes" goto :overwrite'), '选"是"才覆盖')
+  assert.ok(LAUNCHER_SCRIPT.includes('goto :refuse'), '选"否"应走到拒绝分支')
+  // 拒绝分支必须是 exit，不能继续启动
+  // 注意窗口要够宽：该分支里有一条很长的 -EncodedCommand Base64
+  const refuseAt = LAUNCHER_SCRIPT.indexOf(':refuse')
+  const refuseBlock = LAUNCHER_SCRIPT.slice(refuseAt, refuseAt + 1200)
+  assert.ok(/exit \/b 1/.test(refuseBlock), '拒绝分支应以 exit /b 1 结束，不启动程序')
+})
+
+test('启动器：部署成功后自删，避免每次启动都问一遍', () => {
+  assert.ok(LAUNCHER_SCRIPT.includes('del /f /q "%~f0"'), '应自删启动器')
+  // 自删必须在 start 启动之后，否则脚本被删导致后续命令失效
+  const launchAt = LAUNCHER_SCRIPT.indexOf('start "" "%APP%"')
+  const delAt = LAUNCHER_SCRIPT.indexOf('del /f /q "%~f0"')
+  assert.ok(delAt > launchAt, '自删应在启动之后')
 })
