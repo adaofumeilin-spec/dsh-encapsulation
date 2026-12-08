@@ -1458,14 +1458,17 @@ window.__ModuleLoader__.load({
         }
       }
 
+      // 主 Harness 不是存档：它没有自己的运行时目录、没有 plugins.json、也没有运行日志，
+      // 「封包 / API 密钥 / 日志」这三个页签点进去只会触发"不是存档"的报错。
+      // 它真正需要的东西（刷新、封包、封包+数据、导入备份）都在上方按钮里。
       const tabs = [
         ['overview', translate('overview')],
         ['plugins', translate('plugins') + ' ' + (save.pluginsSummary ? save.pluginsSummary.total : 0)],
         ['market', translate('market')],
-        ['pack', translate('pack')],
-        ['secrets', translate('secrets')],
-        ['logs', translate('logs')],
       ]
+      if (!isMain) {
+        tabs.push(['pack', translate('pack')], ['secrets', translate('secrets')], ['logs', translate('logs')])
+      }
 
       return h(
         'div',
