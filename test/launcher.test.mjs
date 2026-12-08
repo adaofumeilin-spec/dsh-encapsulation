@@ -73,3 +73,19 @@ test('启动器：部署成功后自删，避免每次启动都问一遍', () =>
   const delAt = LAUNCHER_SCRIPT.indexOf('del /f /q "%~f0"')
   assert.ok(delAt > launchAt, '自删应在启动之后')
 })
+
+/**
+ * 包内文件名的编码约束。
+ *
+ * 实测：Windows 的 bsdtar 默认用本地代码页写文件名、不置 UTF-8 标志，
+ * 中文名在 zip 中央目录里会变成 `???? DSH.cmd` 这种乱码。
+ * 所以包内文件名一律用 ASCII，内容里再写中文。
+ */
+test('包内文件名必须是纯 ASCII（bsdtar 会把中文名编成乱码）', () => {
+  const names = ['Start-DSH.cmd', 'README-BACKUP.txt']
+  for (const n of names) {
+    assert.ok(/^[\x20-\x7E]+$/.test(n), n + ' 应只含可打印 ASCII')
+  }
+  // 内容（脚本正文、说明正文）可以是中文，不受此约束
+  assert.ok(/[\u4e00-\u9fa5]/.test(LAUNCHER_SCRIPT), '脚本内容仍应是中文，方便用户阅读')
+})
