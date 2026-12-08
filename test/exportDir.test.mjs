@@ -50,6 +50,32 @@ test('导出目录：系统目录拒绝', () => {
   }
 })
 
+test('导出目录：中文/英文别名解析到用户主目录', () => {
+  const cases = [
+    ['桌面', 'Desktop'],
+    ['Desktop', 'Desktop'],
+    ['desktop', 'Desktop'],
+    ['下载', 'Downloads'],
+    ['文档', 'Documents'],
+    ['图片', 'Pictures'],
+  ]
+  for (const [input, folder] of cases) {
+    const result = resolveExportDir(input, 'fallback')
+    assert.equal(result.error, undefined, input + ' 应被解析成路径而不是报错')
+    assert.equal(result.custom, true)
+    assert.ok(
+      result.dir.toLowerCase().endsWith(folder.toLowerCase()),
+      input + ' 应落到 ' + folder + '，实际：' + result.dir,
+    )
+  }
+})
+
+test('导出目录：真正的相对路径仍然拒绝，并提示可以用别名', () => {
+  const result = resolveExportDir('我的备份', 'fallback')
+  assert.ok(result.error, '应拒绝')
+  assert.match(result.error, /桌面|下载|文档/, '提示里应告诉用户可以用常见目录名')
+})
+
 test('ensureDir：对已存在的磁盘根目录不抛错（这里曾经 EPERM）', async () => {
   // Windows 上对已存在的盘根调 mkdir(recursive) 会 EPERM；ensureDir 先判存在性来避开
   const roots = process.platform === 'win32' ? ['C:\\'] : ['/']
