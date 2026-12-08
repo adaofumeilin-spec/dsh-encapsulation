@@ -1558,10 +1558,12 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'dshpcl-muted', style: { marginBottom: '8px', fontSize: '12px' } }, translate('mainWithUserDataHint')),
 
                   // ── 只在「包含用户数据」时才有意义的选项 ──
+                  // 用普通 div 而不是 display:contents——后者会让子元素在 flex 弹窗里
+                  // 高度计算失效，两个列表被压成一条缝、滚轮也就没得滚。
                   withUserData
                     ? h(
                         'div',
-                        { style: { display: 'contents' } },
+                        { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
 
                   // ── 插件声明（默认全选）──
                   h('h3', { style: { fontSize: '13px', marginTop: '4px' } }, translate('mainPackDeps')),
@@ -1581,7 +1583,7 @@ window.__ModuleLoader__.load({
                   ),
                   h(
                     'div',
-                    { style: { maxHeight: '200px', overflow: 'auto', border: '1px solid var(--dp-line)', borderRadius: '8px', padding: '8px 10px' } },
+                    { style: { maxHeight: '200px', minHeight: '72px', overflowY: 'auto', overflowX: 'hidden', border: '1px solid var(--dp-line)', borderRadius: '8px', padding: '8px 10px', flexShrink: 0 } },
                     (save.declaredPlugins || []).length === 0
                       ? h('div', { className: 'dshpcl-muted' }, translate('mainDataEmpty'))
                       : (save.declaredPlugins || []).map((dep) =>
@@ -1606,7 +1608,7 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'dshpcl-muted', style: { marginBottom: '6px', fontSize: '12px' } }, translate('mainDataHint')),
                   h(
                     'div',
-                    { style: { maxHeight: '140px', overflow: 'auto', border: '1px solid var(--dp-line)', borderRadius: '8px', padding: '8px 10px' } },
+                    { style: { maxHeight: '140px', minHeight: '56px', overflowY: 'auto', overflowX: 'hidden', border: '1px solid var(--dp-line)', borderRadius: '8px', padding: '8px 10px', flexShrink: 0 } },
                     (save.dataPlugins || []).length === 0
                       ? h('div', { className: 'dshpcl-muted' }, translate('mainDataEmpty'))
                       : (save.dataPlugins || []).map((item) =>
