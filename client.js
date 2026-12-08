@@ -1430,16 +1430,19 @@ window.__ModuleLoader__.load({
         }
       }
 
-      // 主 Harness 不是存档：它没有自己的运行时目录、没有 plugins.json、也没有运行日志，
-      // 「封包 / API 密钥 / 日志」这三个页签点进去只会触发"不是存档"的报错。
-      // 它真正需要的东西（刷新、封包、封包+数据、导入备份）都在上方按钮里。
-      const tabs = [
-        ['overview', translate('overview')],
-        ['plugins', translate('plugins') + ' ' + (save.pluginsSummary ? save.pluginsSummary.total : 0)],
-        ['market', translate('market')],
-      ]
+      // 主 Harness 就是当前正在跑的这个 DSH，它只需要「概览」。
+      // 插件和市场在 DSH 主界面本来就能看/管，从存档管理再开一个入口是重复的；
+      // 封包 / API 密钥 / 日志则是存档专属（要 plugins.json、存档的 DSH_HOME 与 logs 目录），
+      // 主 Harness 点进去只会报"不是存档"。
+      const tabs = [['overview', translate('overview')]]
       if (!isMain) {
-        tabs.push(['pack', translate('pack')], ['secrets', translate('secrets')], ['logs', translate('logs')])
+        tabs.push(
+          ['plugins', translate('plugins') + ' ' + (save.pluginsSummary ? save.pluginsSummary.total : 0)],
+          ['market', translate('market')],
+          ['pack', translate('pack')],
+          ['secrets', translate('secrets')],
+          ['logs', translate('logs')],
+        )
       }
 
       return h(
