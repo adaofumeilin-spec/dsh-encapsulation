@@ -37,6 +37,11 @@ window.__ModuleLoader__.load({
         mainPackAppOnly: '只导出程序本体（不含插件与对话），约 390 MB、30 秒左右。\n继续吗？',
         packWithData: '封包 + 数据',
         mainWithUserData: '包含用户数据（插件、对话、凭据）',
+        progressPacking: '正在打包',
+        progressImporting: '正在导入',
+        progressDone: '完成',
+        progressMinimize: '收起',
+        progressExpand: '展开',
         mainWithUserDataHint: '不勾 = 只打程序本体（约 387 MB），相当于只装一个干净的 DSH；勾上才会出现下面这些选项。',
         mainPackTitle: '打包内容',
         mainPackDeps: '插件（默认全选）',
@@ -144,6 +149,11 @@ window.__ModuleLoader__.load({
         mainPackAppOnly: 'Export the app only (no plugins or conversations), about 390 MB / ~30s.\nContinue?',
         packWithData: 'Pack + data',
         mainWithUserData: 'Include user data (plugins, conversations, credentials)',
+        progressPacking: 'Packing',
+        progressImporting: 'Importing',
+        progressDone: 'Done',
+        progressMinimize: 'Collapse',
+        progressExpand: 'Expand',
         mainWithUserDataHint: 'Unchecked = app only (~387 MB), a clean DSH with no plugins or history. The options below only apply when checked.',
         mainPackTitle: 'Package contents',
         mainPackDeps: 'Plugins (all selected by default)',
@@ -365,6 +375,20 @@ window.__ModuleLoader__.load({
   background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 8%,transparent)}
 .dshpcl-muted{color:var(--dsw-alias-label-secondary);font-size:12px}
 .dshpcl-overlay{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(16,20,30,.38)}
+/* 进度浮窗：右下角，不挡操作；最小化后只剩一条 */
+.dshpcl-progress{position:fixed;right:20px;bottom:20px;z-index:1300;width:min(360px,calc(100vw - 40px));
+  background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dp-line);border-radius:12px;
+  box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.dshpcl-progress-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dshpcl-progress-title{font-size:13px;font-weight:650;color:var(--dsw-alias-label-primary)}
+.dshpcl-progress-min{border:0;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;
+  font:inherit;font-size:16px;line-height:1;padding:2px 8px;border-radius:6px}
+.dshpcl-progress-min:hover{background:var(--dsw-alias-bg-layer-2)}
+.dshpcl-progress-track{height:8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}
+.dshpcl-progress-fill{height:100%;border-radius:999px;background:var(--dp-accent);transition:width .3s ease}
+.dshpcl-progress-fill.indeterminate{width:35%;animation:dshpcl-slide 1.1s ease-in-out infinite}
+@keyframes dshpcl-slide{0%{margin-left:-35%}100%{margin-left:100%}}
+.dshpcl-progress-meta{font-size:12px;color:var(--dsw-alias-label-secondary);display:flex;justify-content:space-between;gap:8px}
 .dshpcl-dialog{width:min(420px,100%);display:flex;flex-direction:column;gap:10px;padding:18px 18px 14px;border-radius:12px;
   border:1px solid var(--dp-line);background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-1));box-shadow:0 18px 60px rgba(0,0,0,.28)}
 .dshpcl-dialog h2{font-size:16px;font-weight:650}
@@ -1366,6 +1390,39 @@ window.__ModuleLoader__.load({
       // 主 Harness 的「封包」= 导出整套 DSH 安装（Electron 应用，约 1 GB / 30 秒）。
       // 和存档封包不是一回事：那个导的是 node 运行时，跨平台可还原。
       // includeUserData=true 时连 profile / 会话一起打；插件数据按勾选、凭据按开关。
+      // 进度浮窗：打包/导入时显示，点「-」收起成一条，任务照常进行
+      const [progress, setProgress] = useState(null)
+      const [progressMin, setProgressMin] = useState(false)
+
+      // 常驻轮询进度（500ms 一次本地请求，开销可忽略）。
+      // 不用 busy 触发的原因：存档的「导入封包」在 PackPane 里，它有自己的 busy，
+      // SaveDetail 感知不到；常驻轮询才能覆盖所有触发来源。
+      useEffect(() => {
+        const timer = setInterval(async () => {
+          try {
+            const data = await getJson('/dsh-encapsulation/progress')
+            const state = data && data.progress
+            if (state === null || state === undefined) return
+            if (state.phase === 'packing' || state.phase === 'importing' || state.phase === 'done' || state.phase === 'error') {
+              setProgress(state)
+            }
+          } catch {
+            /* 轮询失败就跳过这一拍 */
+          }
+        }, 500)
+        return () => clearInterval(timer)
+      }, [])
+
+      // 完成/失败态多留 1.5 秒再收起，让用户看到结果
+      useEffect(() => {
+        if (progress === null || (progress.phase !== 'done' && progress.phase !== 'error')) return undefined
+        const timer = setTimeout(() => {
+          setProgress(null)
+          setProgressMin(false)
+        }, 1500)
+        return () => clearTimeout(timer)
+      }, [progress])
+
       const packMain = async (includeUserData) => {
         const tip = includeUserData ? translate('mainPackConfirm') : translate('mainPackAppOnly')
         if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
@@ -1719,6 +1776,67 @@ window.__ModuleLoader__.load({
         tab === 'secrets' ? h(SecretsPane, { detail, onError, onNotify }) : null,
         tab === 'pack' ? h(PackPane, { detail, onError, onNotify, onChanged: onReload }) : null,
         tab === 'logs' ? h(LogsPane, { detail, onError }) : null,
+
+        // 进度浮窗：打包/导入时出现在右下角，点「-」收成一条，任务不中断
+        progress === null
+          ? null
+          : h(
+              'div',
+              { className: 'dshpcl-progress' },
+              h(
+                'div',
+                { className: 'dshpcl-progress-head' },
+                h(
+                  'span',
+                  { className: 'dshpcl-progress-title' },
+                  translate(
+                    progress.phase === 'done'
+                      ? 'progressDone'
+                      : progress.phase === 'importing'
+                        ? 'progressImporting'
+                        : 'progressPacking',
+                  ),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dshpcl-progress-min',
+                    title: translate(progressMin ? 'progressExpand' : 'progressMinimize'),
+                    onClick: () => setProgressMin((v) => !v),
+                  },
+                  progressMin ? '▢' : '−',
+                ),
+              ),
+              progressMin
+                ? null
+                : h(
+                    'div',
+                    { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+                    h(
+                      'div',
+                      { className: 'dshpcl-progress-track' },
+                      progress.percent > 0
+                        ? h('div', { className: 'dshpcl-progress-fill', style: { width: progress.percent + '%' } })
+                        : h('div', { className: 'dshpcl-progress-fill indeterminate' }),
+                    ),
+                    h(
+                      'div',
+                      { className: 'dshpcl-progress-meta' },
+                      h('span', null, progress.percent + '%'),
+                      h(
+                        'span',
+                        null,
+                        progress.expectedBytes > 0
+                          ? (progress.writtenBytes / 1024 / 1024).toFixed(0) +
+                            ' / ' +
+                            (progress.expectedBytes / 1024 / 1024).toFixed(0) +
+                            ' MB'
+                          : '',
+                      ),
+                    ),
+                  ),
+            ),
       )
     }
 
