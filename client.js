@@ -42,6 +42,10 @@ window.__ModuleLoader__.load({
         mainSelectAll: '全选',
         mainSelectNone: '全不选',
         mainStartPack: '开始打包',
+        mainFileName: '文件名',
+        mainFileNameHint: '留空自动生成；自己填的话会自动加上「用户harness-」前缀，和存档封包区分开。',
+        mainFileNamePlaceholder: '留空 = 用户harness-版本-时间戳',
+        saveFileNamePlaceholder: '留空 = 存档包-存档名-时间戳',
         mainOutDir: '导出到',
         mainOutDirHint: '填绝对路径（例如 F:\\DSH备份），不存在会自动创建；留空则放到存档目录下的 exports。',
         mainOutDirPlaceholder: '留空 = 默认 exports 目录',
@@ -143,6 +147,10 @@ window.__ModuleLoader__.load({
         mainSelectAll: 'Select all',
         mainSelectNone: 'Select none',
         mainStartPack: 'Start packing',
+        mainFileName: 'File name',
+        mainFileNameHint: 'Leave empty to auto-generate. A custom name gets the 用户harness- prefix so it is distinguishable from save packs.',
+        mainFileNamePlaceholder: 'Empty = 用户harness-<version>-<timestamp>',
+        saveFileNamePlaceholder: 'Empty = 存档包-<save name>-<timestamp>',
         mainOutDir: 'Save to',
         mainOutDirHint: 'Absolute path (e.g. D:\\dsh-backup). Created if missing; leave empty for the exports folder under the saves directory.',
         mainOutDirPlaceholder: 'Empty = default exports folder',
@@ -720,6 +728,8 @@ window.__ModuleLoader__.load({
       const [manualPath, setManualPath] = useState('')
       // 导出目录：留空 = 默认（savesDir/exports）
       const [packOutDir, setPackOutDir] = useState('')
+      // 自定义文件名：留空 = 存档包-存档名-时间戳
+      const [saveFileName, setSaveFileName] = useState('')
       const fileRef = useRef(null)
 
       const loadPacks = useCallback(async () => {
@@ -749,6 +759,8 @@ window.__ModuleLoader__.load({
           }
           // 导出目录：留空走默认（savesDir/exports）
           if (typeof packOutDir === 'string' && packOutDir.trim() !== '') payload.outDir = packOutDir.trim()
+          // 自定义文件名：留空由后端生成（存档包-存档名-时间戳）
+          if (typeof saveFileName === 'string' && saveFileName.trim() !== '') payload.fileName = saveFileName.trim()
           const data = await postJson('/dsh-encapsulation/pack/export', payload)
           setExported(data)
           onNotify(translate('packExported') + '：' + data.name)
@@ -827,6 +839,13 @@ window.__ModuleLoader__.load({
               ),
             ),
           ),
+          h('div', { className: 'dshpcl-muted', style: { marginTop: '10px', fontSize: '12px' } }, translate('mainFileNameHint')),
+          h('input', {
+            className: 'dshpcl-input',
+            placeholder: translate('saveFileNamePlaceholder'),
+            value: saveFileName,
+            onChange: (event) => setSaveFileName(event.target.value),
+          }),
           h('div', { className: 'dshpcl-muted', style: { marginTop: '10px', fontSize: '12px' } }, translate('mainOutDirHint')),
           h('input', {
             className: 'dshpcl-input',
@@ -1322,6 +1341,8 @@ window.__ModuleLoader__.load({
       const [includeSecrets, setIncludeSecrets] = useState(false)
       // 导出目录：留空 = 默认（savesDir/exports）
       const [outDir, setOutDir] = useState('')
+      // 自定义文件名：留空 = 用户harness-版本-时间戳
+      const [packFileName, setPackFileName] = useState('')
 
       // 打开弹窗前把插件声明初始化为「全选」
       useEffect(() => {
@@ -1355,6 +1376,8 @@ window.__ModuleLoader__.load({
           }
           // 导出目录：留空走默认（savesDir/exports）
           if (outDir.trim() !== '') body.outDir = outDir.trim()
+          // 自定义文件名：留空由后端生成（用户harness-版本-时间戳）
+          if (packFileName.trim() !== '') body.fileName = packFileName.trim()
           const result = await postJson('/dsh-encapsulation/main-harness/export', body)
           onNotify(translate('packExported') + '：' + (result.file || ''))
           if (includeUserData && result.includeSecrets) {
@@ -1591,7 +1614,16 @@ window.__ModuleLoader__.load({
                     h('span', null, translate('mainIncludeSecrets')),
                   ),
 
-                  // ── 导出目录 ──
+                  // ── 文件名 + 导出目录 ──
+                  h('h3', { style: { fontSize: '13px', marginTop: '14px' } }, translate('mainFileName')),
+                  h('div', { className: 'dshpcl-muted', style: { marginBottom: '6px', fontSize: '12px' } }, translate('mainFileNameHint')),
+                  h('input', {
+                    className: 'dshpcl-input',
+                    placeholder: translate('mainFileNamePlaceholder'),
+                    value: packFileName,
+                    onChange: (event) => setPackFileName(event.target.value),
+                  }),
+
                   h('h3', { style: { fontSize: '13px', marginTop: '14px' } }, translate('mainOutDir')),
                   h('div', { className: 'dshpcl-muted', style: { marginBottom: '6px', fontSize: '12px' } }, translate('mainOutDirHint')),
                   h('input', {
