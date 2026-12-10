@@ -64,7 +64,35 @@
      `???? DSH.cmd`。包内文件名全部改成 ASCII（`Start-DSH.cmd`、`README-BACKUP.txt`），
      文件内容仍是中文。
 
-<!-- 计数：3 / 5 -->
+- **把 `link:` / `file:` 插件的源码一起打进包。**
+
+  这是实测踩到的最大坑：10 个自研插件（`dsh-tool-pavo`、`dsh-tool-qwen-orchestrator`、
+  `dsh-encapsulation` 自己等）都是 `link:` 指向 `D:\dsh-top-work\plugins\xxx` 的本地源码。
+  **这些源码不在 `~/.dsh` 里**，只在 node_modules 下留个符号链接——而符号链接打包时会被跳过
+  （断链还会让 bsdtar 整体失败）。结果新机解压后这批插件全都没有，只能从 npm 重装 registry 插件。
+
+  现在打包会：
+
+  1. 读 profile 的 `dependencies`，找出所有 `link:` / `file:` 条目并解析出真实路径
+  2. 把源码复制到包内 `.dsh/linked-plugins/<插件名>/`（排除 `node_modules` 与 `.git`）
+  3. 写一份 `manifest.json` 记录每个插件的原始路径与类型
+  4. 包根目录生成 `restore-links.ps1`
+
+  实测本机 13 个本地插件共约 13 MB，包从 951 MB → 964 MB。
+
+  **`restore-links.ps1` 的策略**：优先把源码复制回**原绝对路径**——`pnpm-lock.yaml` 里记的就是
+  绝对路径，能复原就完全不用改动 lock。只有原路径确实建不出来（比如新机没有 D 盘）时，
+  才把 `package.json` 的 spec 改指向 `.dsh/linked-plugins/`，那种情况需要重新 `pnpm install`。
+
+  启动器在部署完成后会自动调用它（`start /wait`），恢复完才启动程序。
+
+- **修复启动器的弹窗其实是坏的。**
+
+  上一版把 PowerShell 命令直接拼在 `-EncodedCommand` 后面——而 `-EncodedCommand` 的参数
+  必须是 **UTF-16LE 的 Base64**，传明文只会解码失败，弹窗根本不出现（看起来像"点了没反应"）。
+  现在改成正确的 Base64，实测解码链路 `GOT=Base64链路验证OK`。
+
+<!-- 计数：4 / 5 -->
 
 ## [0.13.0] - 2026-12-08
 

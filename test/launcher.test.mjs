@@ -59,11 +59,16 @@ test('启动器：所有提示都用弹窗，且走 -EncodedCommand 避免中文
 test('启动器：覆盖与否的分支判断正确（Yes 才覆盖，否则退出）', () => {
   assert.ok(LAUNCHER_SCRIPT.includes('if "%ANS%"=="Yes" goto :overwrite'), '选"是"才覆盖')
   assert.ok(LAUNCHER_SCRIPT.includes('goto :refuse'), '选"否"应走到拒绝分支')
-  // 拒绝分支必须是 exit，不能继续启动
-  // 注意窗口要够宽：该分支里有一条很长的 -EncodedCommand Base64
-  const refuseAt = LAUNCHER_SCRIPT.indexOf(':refuse')
-  const refuseBlock = LAUNCHER_SCRIPT.slice(refuseAt, refuseAt + 1200)
-  assert.ok(/exit \/b 1/.test(refuseBlock), '拒绝分支应以 exit /b 1 结束，不启动程序')
+
+  // 按行找 :refuse 之后的下一条可执行语句——不能靠固定字符窗口，
+  // 那个分支里有一条几百字符的 -EncodedCommand Base64，窗口容易切不到 exit。
+  const lines = LAUNCHER_SCRIPT.split('\r\n')
+  const start = lines.findIndex((l) => l.trim() === ':refuse')
+  assert.ok(start >= 0, '应有 :refuse 标签')
+  const nextExecutable = lines.slice(start + 1).find((l) => l.trim() !== '' && !l.trim().startsWith('rem'))
+  // 下一行是弹窗，再下一行必须是 exit /b 1
+  const afterPopup = lines.slice(start + 2).find((l) => l.trim() !== '')
+  assert.equal(afterPopup.trim(), 'exit /b 1', '拒绝分支必须以 exit /b 1 结束，不能继续启动')
 })
 
 test('启动器：部署成功后自删，避免每次启动都问一遍', () => {
