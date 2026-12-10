@@ -61,14 +61,35 @@ backup.json        打包声明（includeUserData / includeSecrets / plugins / l
 
 | 排除项 | 原因 |
 |---|---|
-| 运行时缓存、日志 | 无意义且体积大 |
-| `.dsh/profiles/*/node_modules` | 1.5 GB，且不可移植，由新机 `pnpm install` 重建 |
-| 未选中的插件（数据 + 代码） | 用户在打包对话框里勾掉的 |
+| 运行时缓存、日志、`dsh-ops` 缓存层 | 无意义且体积大 |
+| `.dsh/profiles/node_modules`（**共享依赖层**） | pnpm 的符号链接集合，指向 `.pnpm` 实体；实测用户机上多半是断链 |
+| 各 profile `node_modules` 里的**断链** | 实体已不存在的本地 link 插件，bsdtar 会 `Cannot stat` |
+| 未选中插件的**代码**（不只是声明） | 否则会出现「声明里没它、node_modules 里却有它」的矛盾状态 |
 | 凭据类文件（默认关） | `.credentials.yaml`、`*.key`、`*.pem`、`*.token`、`*credentials*`、`*secret*`、`dsh-console-*.json` |
 
-**注意**：`--exclude` 是**全局模式匹配**，早期版本用 `--exclude '*/node_modules'`
+### ⚠️ 各 profile 自己的 `node_modules` 必须**保留**
+
+这一条是踩过大坑的：
+
+```
+.dsh/profiles/<profile>/node_modules/
+  dsh-ops/          138 MB   ← 插件本体
+  dsh-ppt/           13 MB   ← 插件本体
+  zod/              8.1 MB   ← 传递依赖
+  ...
+```
+
+**那是插件本体所在**。历史上整层排掉过一次，结果用户解压后**一个插件都没有**，
+所有插件显示「包不可用」，只能回原机补齐——这是最严重的一次事故。
+
+现在只排掉里面的**断链**和**未勾选插件**，其余全保留。
+
+**注意**：`node_modules/.pnpm` 里通常只有 `lock.yaml`（pnpm v11 把实体放全局 store），
+所以**传递依赖仍然需要新机 `pnpm install` 重建**——插件本体带过来了，依赖没带全。
+
+**`--exclude` 是全局模式匹配**，早期版本用 `--exclude '*/node_modules'`
 把程序自己的 `app.asar.unpacked` 和 `runtime` 依赖也一并排除了，导致目标机器
-`koffi` ENOENT 崩溃。现在只排除 `.dsh/profiles/*/node_modules` 这一条精确路径。
+`koffi` ENOENT 崩溃。现在只排除上面表格里那几条精确路径。
 
 ### `link:` / `file:` 插件怎么处理
 
