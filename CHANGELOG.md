@@ -130,6 +130,33 @@
 
 - **`restore-links.ps1` 改成三级降级**：包内 Electron 运行时 → 系统 pnpm → 明确报错并给手动命令。
 
+- **深挖到 `pnpm install` 真正跑不起来的三层原因（真机实测第 6、7 个 bug）。**
+
+  修完前 5 个后 `pnpm install` 终于被调起来了，但连续撞三层：
+
+  1. **`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`**
+     包里带的 `node_modules` 是"半残"状态（`.pnpm` 为空、符号链接指向原机的
+     `D:\dsh-top-work`）。pnpm 一比对就发现要整目录重建，而**重建需要 TTY 确认**，
+     脚本里没有 TTY → 直接中止。修法：自己先把残缺的 `node_modules` 删掉。
+
+  2. **`ERR_PNPM_OUTDATED_LOCKFILE`**
+     为绕过第 1 条设了 `CI=true`，而 **`CI` 环境变量会让 pnpm 默认开启 `frozen-lockfile`**。
+     包里 `pnpm-lock.yaml` 记的是原机绝对路径（`link:D:/dsh-top-work/plugins/xxx`），
+     但 `restore-links.ps1` 已把 `package.json` 改成相对路径（`link:../../linked-plugins/xxx`），
+     两边对不上 → pnpm 拒绝更新 lock → 中止。修法：`--no-frozen-lockfile`。
+
+  3. **静默失败**
+     以上两次失败，`pnpm install` 的退出码和输出都不会让脚本停下——看起来"跑过了"，
+     实际上一个包都没装。修法：跑完硬校验 `node_modules/.pnpm` 的条目数，
+     `< 5` 直接红字报失败并打印可复制的手动命令。
+
+  **最终验证**：修完后 `pnpm install` 一次通过——
+  ```
+  Progress: resolved 54, reused 2, downloaded 54, added 34, done
+  26 个插件全部装上（13 个 link/file 指向 .dsh/linked-plugins，13 个从 npm 下载）
+  Done in 38.2s using pnpm v11.28.5
+  ```
+
 <!-- 计数：5 / 5 -->
 
 ## [0.13.0] - 2026-12-08
