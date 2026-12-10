@@ -92,7 +92,45 @@
   必须是 **UTF-16LE 的 Base64**，传明文只会解码失败，弹窗根本不出现（看起来像"点了没反应"）。
   现在改成正确的 Base64，实测解码链路 `GOT=Base64链路验证OK`。
 
-<!-- 计数：4 / 5 -->
+- **真机整轮测试：全新 Windows VM 里跑通，同时挖出 5 个宿主机测不出来的 bug。**
+
+  测试环境：Windows 10 22H2 新装 VM（4 vCPU / 4 GB），解压 1055 MB 的包，跑 `Start-DSH.cmd`。
+
+  1. **`xcopy` 复制 15000+ 文件会整体失败**
+     ```
+     xcopy "C:\.dsh" "C:\Users\91466\.dsh\" /E /I /H /Y /Q
+     → file creation error - The system cannot find the path specified
+     ```
+     同一份目录换 `robocopy` 一次过：`Dirs 4854 / Files 15178 / FAILED 0`（25 秒）。
+     启动器改用 `robocopy /E /R:1 /W:1`，判据改为 `errorlevel 8`（robocopy 的 0-7 都算成功）。
+
+  2. **`package.json` 被写成带 BOM，DSH 直接崩在启动阶段**
+     ```
+     DeepSeek Harness 无法使用
+     Unexpected token "?", "{"... is not valid JSON
+     Error invoking remote method 'dsh-desktop:boot'
+     ```
+     根因是 `ConvertTo-Json | Set-Content -Encoding UTF8`——**PowerShell 5.1 的 `-Encoding UTF8`
+     强制写 EF BB BF**，DSH 按纯 UTF-8 解析就炸。改用 `[System.IO.File]::WriteAllText` +
+     `UTF8Encoding($false)` 写无 BOM。
+
+  3. **`pnpm` 不在新机 PATH**
+     脚本原来直接调 `pnpm install`，新机上没有这个命令。
+
+  4. **包里的 node 是 Linux 壳脚本**
+     `runtime/bin/node` 内容是 `#!/bin/sh`，`node.cmd` 也只是个包装器，
+     它 exec 的是 `%DSH_DESKTOP_NODE_EXECUTABLE%`——也就是 Electron 主程序。
+     直接用 `& $nodeExe ...` 在 Windows 上是**空操作**，pnpm 压根没启动（表现为"静默跳过"）。
+
+  5. **`$PSScriptRoot` 没定义**
+     脚本里引用了 `$root` 但从未赋值，包内 runtime 路径算不出来。
+
+  **修复后的效果**：DSH 在全新 Windows 里**成功启动到主界面**（`dsh web: http://127.0.0.1:51439`），
+  13 个本地插件全部正确降级为 `.dsh/linked-plugins/` 指向。
+
+- **`restore-links.ps1` 改成三级降级**：包内 Electron 运行时 → 系统 pnpm → 明确报错并给手动命令。
+
+<!-- 计数：5 / 5 -->
 
 ## [0.13.0] - 2026-12-08
 
