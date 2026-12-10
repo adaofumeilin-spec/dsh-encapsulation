@@ -3,7 +3,11 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased] —— 累积中，满 5 条再发版
+## [0.14.0] - 2026-12-11 —— 主 Harness 迁移包端到端可用
+
+**这一版的主题是「真的能在别人的电脑上跑起来」。**
+在全新 Windows 10 VM 上完整验证了整条链路，挖出并修掉 8 个宿主机测不出来的 bug。
+最终状态：解压 → 双击启动器 → 自动装依赖 → DSH 启动 → 27 个插件全部加载。
 
 - **封包与导入增加进度浮窗，可点「−」收起。**
 
