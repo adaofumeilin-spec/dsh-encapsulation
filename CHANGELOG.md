@@ -157,6 +157,31 @@
   Done in 38.2s using pnpm v11.28.5
   ```
 
+- **端到端验证通过：全新 Windows 10 VM 上主 Harness 迁移包完整可用。**
+
+  最终验证状态（VM `dsh-test-win`，Window 10 22H2，4 vCPU / 4 GB）：
+
+  ```
+  存档管理 页面正常打开
+  主 Harness  [隔离就绪]  [运行中]
+  插件 27    [运行中]
+  隔离自检  ✅ 正在运行 C:\dsh-home
+            ✅ 版本 @deepseek-ai/dsh-desktop@0.2.2-rc.5
+            ✅ 已装插件 27 个（来自 profile desktop）
+  ```
+
+  验证过程中额外确认的两件事（不是产品缺陷，但会影响自动化测试脚本）：
+
+  1. **`Start-Process` 启动 Electron 会让它启动即静默退出**（`HasExited=True`、`ExitCode` 空、
+     无 stdout/stderr、无崩溃日志）。同样的 exe 从资源管理器双击则完全正常。
+     自动化脚本要启动 DSH，必须用 shell 级启动（`explorer.exe` 选中回车 / `cmd start`），
+     不能用 `Start-Process`。
+
+  2. **`node_modules/.pnpm` 只有 `lock.yaml` 一项不代表没装**。pnpm v11 把真实依赖放在
+     全局 content-addressable store（`%LOCALAPPDATA%\pnpm\store\v11`），
+     profile 的 `node_modules` 顶层 60 项硬链接才是有效判据。
+     脚本里"`.pnpm` 条目数 < 5 就判失败"这条硬校验需要改成看顶层条目数。
+
 <!-- 计数：5 / 5 -->
 
 ## [0.13.0] - 2026-12-08
