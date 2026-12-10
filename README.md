@@ -36,14 +36,74 @@ backup.json          说明文件，看完可以删
 
 1. 检查同目录下 `dsh-home/` 和 `.dsh/` 是否完整
 2. 如果 `C:\Users\<你>\.dsh` 已有配置 → **先改名备份**（`.dsh.bak-时间戳`），不会直接覆盖
-3. 把 `.dsh` 复制到 `C:\Users\<你>\.dsh`
-4. 启动 `DeepSeek Harness.exe`
+3. 把 `.dsh` 复制到 `C:\Users\<你>\.dsh`（15000+ 文件，用 robocopy，约 25 秒）
+4. 如果包里有本地路径插件 → **自动装依赖**（见下一节，几分钟）
+5. 启动 `DeepSeek Harness.exe`
+
+**第 4 步会有明显的等待**，会弹一个 PowerShell 窗口滚动输出，别关它。
 
 出错时它会停下来告诉你原因（缺文件、配置被占用、磁盘空间不足、杀软拦截），不会一闪而过。
 
 > **提示**：程序目录本身（`dsh-home`）放在哪都行——你把整个解压目录放 `D:\` 或 `E:\` 都不影响，
 > 启动器会以自己所在位置为基准去找 `dsh-home`。只要确保**别放 `C:\Program Files`**（权限麻烦）、
 > 路径别太长、尽量别用中文路径。
+
+---
+
+### 第一次启动会装依赖，要等几分钟
+
+**别以为卡死了**。新机器上第一次启动时，启动器会补装插件依赖，这一步是必须的：
+
+**为什么必须装**：包里**故意不包含** `node_modules` 里的依赖实体（那会是 1.5 GB 且不可移植）。
+包里只带插件的**源码 / 包清单**，真实依赖由新机器上的 pnpm 从 npm 下载后重建。
+
+**要多久**：实测 38 秒 ~ 5 分钟（取决于网速）。你会看到：
+
+```
+[需要恢复本地插件] 即将运行 restore-links.ps1 ...
+共 13 个本地插件待恢复，profile = desktop
+  [原路径不可用] dsh-tool-pavo: Access to the path 'dsh-top-work' is denied.
+           改指向 C:/Users/你/.dsh/linked-plugins/dsh-tool-pavo
+  ...
+有 13 个插件改了指向，需要重新安装依赖。
+正在 pnpm install（可能需要几分钟）...
+Progress: resolved 55, reused 46, downloaded 9, added 55, done
+  [成功] 依赖已装好（node_modules 顶层 60 项，.pnpm 1 项）。
+Done in 38.2s using pnpm v11.28.5
+```
+
+看到 **`[成功] 依赖已装好`** 就说明没问题了，然后 DSH 会自动启动。
+
+**如果显示 `[失败]`**：把脚本最后打印的那三行手动命令复制到 PowerShell 里跑一遍即可，
+它已经带好 `--no-frozen-lockfile` 参数。
+
+---
+
+### 本地路径插件（`link:` / `file:`）已经自动带在包里
+
+以前这类插件是个坑：源码放在你自己的开发目录（比如 `D:\dsh-top-work\plugins\xxx`），
+不在 `~/.dsh` 里，只留一个符号链接，打包时会丢失。
+
+**现在不会了**。打包时会把这类插件的**源码一起复制进包内**：
+
+```
+.dsh/linked-plugins/
+  dsh-tool-pavo/                    ← 源码，完整复制
+  dsh-tool-glm-bridge/
+  ...
+  manifest.json                     ← 记录了每个插件原来的绝对路径
+```
+
+新机器上 `restore-links.ps1` 会读 `manifest.json`，做两级处理：
+
+1. **原路径还能建** → 就把源码复制回原位置，`package.json` 和 lockfile 都不用改
+2. **原路径建不出来**（新机器没有 `D:\dsh-top-work`）→ 把 `package.json` 里的
+   `link:` 指向改成**包内的绝对路径** `C:/Users/<你>/.dsh/linked-plugins/<插件名>`，
+   再跑 `pnpm install` 重建链接
+
+**所以新机器上不需要「回原机补齐」任何插件源码。**
+
+---
 
 ---
 
@@ -78,14 +138,10 @@ D:\DeepSeek Harness\DeepSeek Harness.exe
 
 </details>
 
-### 插件已经带在包里，直接用
+### 插件依赖是怎么来的（一句话版）
 
-插件代码在 `.dsh/profiles/<profile>/node_modules` 里，随包带过来了，**不需要再跑 `pnpm install`**。
-
-打开 DSH 后插件列表应该就是满的。
-
-**唯一的例外**：如果有插件是通过**本地路径**装的（`link:` 或 `file:` 指向你机器上的某个目录），
-它的源码不在 `.dsh` 里，包里就没有。这种需要单独把源码目录拷过去，再重新 link 一次。
+包里有**插件源码和清单**，没有依赖实体。新机器上第一次启动时由启动器补装（几分钟），
+之后就是正常的 DSH，再启动不需要等待。
 
 ---
 
