@@ -28,6 +28,15 @@ test('整包：tar 遇到不可读文件要能自动排除并重试（不能半�
   assert.ok(src.includes('collectUnreadableFiles'), '应预扫不可读文件/断链')
 })
 
+test('整包：profile node_modules 里的符号链接要全部排除（新机解压无权建 symlink）', () => {
+  assert.ok(src.includes('export function collectSymlinks'), '应有递归列出符号链接的函数')
+  assert.ok(src.includes('for (const linkRel of collectSymlinks(nmDir))'), '排除逻辑应使用 collectSymlinks')
+  assert.ok(
+    !src.includes('for (const brokenName of findBrokenLinks(nmDir))'),
+    '不能只排除断链——有效的 host 本地链接也要排除',
+  )
+})
+
 test('整包：tar 失败或门检不过时必须删掉半成品 zip', () => {
   const failBlock = src.slice(src.indexOf("if (runResult.code !== 0)"), src.indexOf("if (runResult.code !== 0)") + 900)
   assert.ok(

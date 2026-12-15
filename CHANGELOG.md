@@ -23,7 +23,22 @@
   复现验证：修复后同一环境打出的包为 26283 条目 / 1169.5 MB，附件、插件 node_modules、
   启动器、restore-links.ps1、linked-plugins 全部齐全，门检通过。
 
-<!-- 计数：1 / 5 -->
+- **修复：迁移包解压时 `Can't create ...\node_modules\dsh-comfyui-plus` 一堆报错（符号链接不该进包）。**
+
+  2026-12-16 在 Windows 10 VM 实测：解压新包时 bsdtar 对
+  `.dsh/profiles/desktop/node_modules/*` 下 13 个 `link:` 插件的符号链接逐个报
+  `Can't create ...`（普通用户没有 SeCreateSymbolicLinkPrivilege，且链接指向原机的
+  `D:\dsh-top-work\...`，就算建出来也是坏链），解压退出码为 1。
+  这些插件本来就由 `linked-plugins/` 源码 + `restore-links.ps1` 重新安装，
+  打包时应当全部剔除：
+  - 新增 `collectSymlinks()` 递归列出 node_modules 里的所有符号链接（不只是断链）
+  - 动态 `--exclude` 掉这些路径
+
+  同一轮 VM 验证的结论：修复后的包下载 1169.6 MB → 解压 → `Start-DSH.cmd`
+  → restore-links 用包内 Electron 运行时跑 `pnpm install` 成功
+  （node_modules 顶层 58 项）→ DSH 启动 → 存档管理页显示 27 个插件、隔离自检全绿。
+
+<!-- 计数：2 / 5 -->
 
 ## [0.14.0] - 2026-12-11 —— 主 Harness 迁移包端到端可用
 
