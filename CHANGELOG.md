@@ -3,6 +3,28 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] —— 累积中，满 5 条再发版
+
+- **修复：封包报「失败」却在桌面留下一个缺文件的半成品 zip（tar 遇到不可读文件后中止遍历）。**
+
+  2026-12-15 实测：Windows 的 bsdtar 遇到第一个打不开的条目（被 Defender 拦住的
+  `redteam/setup.sh`、`dsh-purge/scripts/redteam-setup.sh`）会**中止后续所有目录的遍历**，
+  而只报一条错。结果 zip 只有 483 MB（正常 1.1~1.2 GB）、少了一整批目录：
+  `attachments`（552 MB）、`profiles/<profile>/node_modules`（插件本体）、`data`、`palate`、
+  `plugins` 等全都不在包里；但 zip 仍带 EOCD、看起来"已经好了"。
+
+  修复：
+  1. 打包前预扫「可执行脚本类」文件是否可读 + 所有断链，提前加 `--exclude`；
+  2. 解析 tar 报告的打不开路径，动态追加 `--exclude` 重试（最多 12 次）；
+  3. tar 非零退出或 `verifyPack` 门检不通过时，**删除半成品 zip**，不再留一个包骗人；
+  4. 成功时回报 `skippedUnreadable`，界面提示「已跳过 N 个无法读取的文件（通常被杀毒软件拦截）」；
+  5. 失败提示从固定文案改成带上 tar 的真实错误行；进度浮窗的失败态不再显示「正在打包」。
+
+  复现验证：修复后同一环境打出的包为 26283 条目 / 1169.5 MB，附件、插件 node_modules、
+  启动器、restore-links.ps1、linked-plugins 全部齐全，门检通过。
+
+<!-- 计数：1 / 5 -->
+
 ## [0.14.0] - 2026-12-11 —— 主 Harness 迁移包端到端可用
 
 **这一版的主题是「真的能在别人的电脑上跑起来」。**

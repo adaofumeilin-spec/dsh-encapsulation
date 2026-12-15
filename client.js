@@ -40,6 +40,8 @@ window.__ModuleLoader__.load({
         progressPacking: '正在打包',
         progressImporting: '正在导入',
         progressDone: '完成',
+        progressError: '失败',
+        mainPackSkipped: '已跳过 {n} 个无法读取的文件（通常被杀毒软件拦截）',
         progressMinimize: '收起',
         progressExpand: '展开',
         mainWithUserDataHint: '不勾 = 只打程序本体（约 387 MB），相当于只装一个干净的 DSH；勾上才会出现下面这些选项。',
@@ -152,6 +154,8 @@ window.__ModuleLoader__.load({
         progressPacking: 'Packing',
         progressImporting: 'Importing',
         progressDone: 'Done',
+        progressError: 'Failed',
+        mainPackSkipped: 'Skipped {n} unreadable file(s) (usually blocked by antivirus)',
         progressMinimize: 'Collapse',
         progressExpand: 'Expand',
         mainWithUserDataHint: 'Unchecked = app only (~387 MB), a clean DSH with no plugins or history. The options below only apply when checked.',
@@ -1444,6 +1448,9 @@ window.__ModuleLoader__.load({
           if (packFileName.trim() !== '') body.fileName = packFileName.trim()
           const result = await postJson('/dsh-encapsulation/main-harness/export', body)
           onNotify(translate('packExported') + '：' + (result.file || ''))
+          if (Array.isArray(result.skippedUnreadable) && result.skippedUnreadable.length > 0) {
+            onNotify(translate('mainPackSkipped').replace('{n}', String(result.skippedUnreadable.length)))
+          }
           if (includeUserData && result.includeSecrets) {
             onNotify(translate('mainPackSecretWarn'))
           }
@@ -1790,11 +1797,13 @@ window.__ModuleLoader__.load({
                   'span',
                   { className: 'dshpcl-progress-title' },
                   translate(
-                    progress.phase === 'done'
-                      ? 'progressDone'
-                      : progress.phase === 'importing'
-                        ? 'progressImporting'
-                        : 'progressPacking',
+                    progress.phase === 'error'
+                      ? 'progressError'
+                      : progress.phase === 'done'
+                        ? 'progressDone'
+                        : progress.phase === 'importing'
+                          ? 'progressImporting'
+                          : 'progressPacking',
                   ),
                 ),
                 h(
