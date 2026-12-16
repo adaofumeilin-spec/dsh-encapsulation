@@ -3,7 +3,7 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased] —— 累积中，满 5 条再发版
+## [0.14.1] - 2026-12-16 —— 封包完整性修复（Windows VM 实测）
 
 - **修复：封包报「失败」却在桌面留下一个缺文件的半成品 zip（tar 遇到不可读文件后中止遍历）。**
 
@@ -37,8 +37,6 @@
   同一轮 VM 验证的结论：修复后的包下载 1169.6 MB → 解压 → `Start-DSH.cmd`
   → restore-links 用包内 Electron 运行时跑 `pnpm install` 成功
   （node_modules 顶层 58 项）→ DSH 启动 → 存档管理页显示 27 个插件、隔离自检全绿。
-
-<!-- 计数：2 / 5 -->
 
 ## [0.14.0] - 2026-12-11 —— 主 Harness 迁移包端到端可用
 
