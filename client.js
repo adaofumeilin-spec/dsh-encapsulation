@@ -63,7 +63,22 @@ window.__ModuleLoader__.load({
         mainDataEmpty: '这台机器上还没有任何插件数据目录。',
         mainIncludeSecrets: '包含 API 凭据（.credentials.yaml，明文）',
         mainPackSecretWarn: '⚠ 这个包里含明文 API 凭据，不要分享给别人。',
-        mainOnlyHint: '主 Harness 不是存档：只能刷新和封包，不能启动、改名或删除。',
+        mainOnlyHint: '主 Harness 不是存档：只能刷新、封包与版本更新，不能启动、改名或删除。',
+        updateVersion: '版本更新',
+        updateChecking: '检查更新…',
+        updateAlreadyLatest: '已是最新版本',
+        updateAvailableHint: '发现新版本 v{latest}（当前 v{current}）',
+        updateCheckFailed: '检查更新失败，点击重试',
+        updateConfirmTitle: '更新主 Harness',
+        updateConfirmLead: '当前版本 v{current} → 最新版本 v{latest}',
+        updateConfirmSize: '安装包 {mb} MB（来自官方更新源，下载后校验 sha512）',
+        updateConfirmNote: '更新会下载官方安装程序并启动安装向导；下载校验通过后会先把所有第三方插件设为关闭（原配置备份在 ~/.dsh/data/dsh-encapsulation/update-plugin-guard.json），新版本首次启动只加载官方内核，避免旧插件拖垮新版；装完可在 DSH 的插件管理里逐个重新启用。安装向导若提示「DeepSeek Harness 正在运行，请先在系统托盘中退出应用后重试」，请先从系统托盘退出 DSH，再重新运行已下载的安装程序（~/.dsh/data/dsh-encapsulation/updates/）。用户数据在 ~/.dsh，不受影响；装完重新打开 DSH 即可。若当前主 Harness 是从迁移包解压的非官方安装，向导会装到默认目录（%LOCALAPPDATA%\\Programs\\DeepSeek Harness），不会覆盖原目录，装完请从新位置的 DSH 启动。',
+        updatePluginsDisabled: '已关闭 {n} 个第三方插件（原配置已备份），新版本启动时不会加载旧插件；需要时可在 DSH 的插件管理中重新启用',
+        updateStart: '下载并更新',
+        progressUpdating: '正在下载更新',
+        updateStarted: '安装程序已启动，请按向导完成更新',
+        updateAlreadyLatestNotice: '当前已是最新版本，无需更新',
+        updateDownloading: '正在更新…',
         reveal: '目录',
         isolation: '隔离自检',
         runtime: '运行时',
@@ -177,7 +192,22 @@ window.__ModuleLoader__.load({
         mainDataEmpty: 'No plugin data directories on this machine yet.',
         mainIncludeSecrets: 'Include API credentials (.credentials.yaml, plaintext)',
         mainPackSecretWarn: '⚠ This pack contains plaintext API credentials. Do not share it.',
-        mainOnlyHint: 'The main Harness is not a save: only refresh and pack are available.',
+        mainOnlyHint: 'The main Harness is not a save: only refresh, pack and version update are available.',
+        updateVersion: 'Update',
+        updateChecking: 'Checking…',
+        updateAlreadyLatest: 'Already up to date',
+        updateAvailableHint: 'New version v{latest} available (current v{current})',
+        updateCheckFailed: 'Update check failed, click to retry',
+        updateConfirmTitle: 'Update main Harness',
+        updateConfirmLead: 'Current v{current} → Latest v{latest}',
+        updateConfirmSize: 'Installer {mb} MB (official feed, sha512 verified after download)',
+        updateConfirmNote: 'This downloads the official installer and starts the setup wizard. After the download is verified, every third-party plugin is turned off (original config backed up to ~/.dsh/data/dsh-encapsulation/update-plugin-guard.json) so the new version boots with only the official core; re-enable plugins in DSH plugin manager afterwards. If the wizard says "DeepSeek Harness is running, quit it from the system tray and retry", quit DSH from the tray first, then rerun the downloaded installer (~/.dsh/data/dsh-encapsulation/updates/). User data in ~/.dsh is untouched; reopen DSH afterwards. If this main Harness came from an extracted migration pack (not an official install), the wizard installs to the default folder (%LOCALAPPDATA%\\Programs\\DeepSeek Harness) instead of overwriting the old folder; launch DSH from the new location afterwards.',
+        updatePluginsDisabled: '{n} third-party plugins were turned off (original config backed up); the new version starts without them — re-enable them in DSH plugin manager when needed',
+        updateStart: 'Download and update',
+        progressUpdating: 'Downloading update',
+        updateStarted: 'Installer started, finish the wizard to update',
+        updateAlreadyLatestNotice: 'Already on the latest version',
+        updateDownloading: 'Updating…',
         reveal: 'Folder',
         isolation: 'Isolation checks',
         runtime: 'Runtime',
@@ -1379,6 +1409,58 @@ window.__ModuleLoader__.load({
       // 自定义文件名：留空 = 用户harness-版本-时间戳
       const [packFileName, setPackFileName] = useState('')
 
+      // 版本更新：进入主 Harness 详情时自动检查。updateInfo === null 表示还在检查；
+      // ok:false 表示检查失败（可点击按钮重试）；只有 updateAvailable === true 才可点击。
+      const [updateInfo, setUpdateInfo] = useState(null)
+      const [updateChecking, setUpdateChecking] = useState(false)
+      const [showUpdate, setShowUpdate] = useState(false)
+
+      const loadUpdateInfo = useCallback(
+        async (refresh) => {
+          if (!isMain) return
+          setUpdateChecking(true)
+          try {
+            const data = await getJson('/dsh-encapsulation/main-harness/update-info' + (refresh ? '?refresh=1' : ''))
+            setUpdateInfo(data)
+          } catch (error) {
+            setUpdateInfo({ ok: false, error: error instanceof Error ? error.message : String(error) })
+          } finally {
+            setUpdateChecking(false)
+          }
+        },
+        [isMain],
+      )
+
+      useEffect(() => {
+        setUpdateInfo(null)
+        if (isMain) loadUpdateInfo(false)
+      }, [isMain, save.id, loadUpdateInfo])
+
+      const doUpdate = async () => {
+        setShowUpdate(false)
+        setBusy('update')
+        try {
+          const data = await postJson('/dsh-encapsulation/main-harness/update', { confirm: true })
+          if (data.upToDate) onNotify(translate('updateAlreadyLatestNotice'))
+          else {
+            const guard = data.pluginsGuard
+            const offCount =
+              guard && guard.changed === true
+                ? (Array.isArray(guard.bundles) ? guard.bundles.length : 0) + (Array.isArray(guard.entries) ? guard.entries.length : 0)
+                : 0
+            onNotify(
+              translate('updateStarted') +
+                (offCount > 0 ? ' · ' + translate('updatePluginsDisabled').replace('{n}', String(offCount)) : ''),
+            )
+          }
+        } catch (error) {
+          onError(error && error.message ? error.message : String(error))
+        } finally {
+          setBusy('')
+          loadUpdateInfo(true)
+        }
+      }
+
       // 打开弹窗前把插件声明初始化为「全选」
       useEffect(() => {
         if (!isMain) return
@@ -1407,7 +1489,7 @@ window.__ModuleLoader__.load({
             const data = await getJson('/dsh-encapsulation/progress')
             const state = data && data.progress
             if (state === null || state === undefined) return
-            if (state.phase === 'packing' || state.phase === 'importing' || state.phase === 'done' || state.phase === 'error') {
+            if (state.phase === 'packing' || state.phase === 'importing' || state.phase === 'updating' || state.phase === 'done' || state.phase === 'error') {
               setProgress(state)
             }
           } catch {
@@ -1528,6 +1610,13 @@ window.__ModuleLoader__.load({
       // 插件和市场在 DSH 主界面本来就能看/管，从存档管理再开一个入口是重复的；
       // 封包 / API 密钥 / 日志则是存档专属（要 plugins.json、存档的 DSH_HOME 与 logs 目录），
       // 主 Harness 点进去只会报"不是存档"。
+      // 版本更新按钮的状态：已是最新 → 置灰不可点；检查失败 → 可点击重试。
+      const checkOk = updateInfo !== null && updateInfo.ok === true
+      const updateAvailable = checkOk && updateInfo.updateAvailable === true
+      const upToDate = checkOk && updateInfo.upToDate === true
+      const updateFailed = updateInfo !== null && updateInfo.ok === false
+      const updateDisabled = busy !== '' || updateChecking || upToDate || (!updateAvailable && !updateFailed)
+
       const tabs = [['overview', translate('overview')]]
       if (!isMain) {
         tabs.push(
@@ -1560,12 +1649,44 @@ window.__ModuleLoader__.load({
             save.file || (isMain && save.harnessInfo ? save.harnessInfo.installDir : ''),
           ),
           isMain ? h('div', { className: 'dshpcl-muted', style: { marginTop: '6px' } }, translate('mainOnlyHint')) : null,
+          isMain && checkOk
+            ? h(
+                'div',
+                { className: 'dshpcl-muted', 'data-dshpcl': 'update-state', style: { marginTop: '4px', fontSize: '12px' } },
+                upToDate
+                  ? translate('updateAlreadyLatest') + ' · v' + updateInfo.latestVersion
+                  : translate('updateAvailableHint').replace('{latest}', updateInfo.latestVersion).replace('{current}', updateInfo.currentVersion),
+              )
+            : isMain && updateFailed
+              ? h('div', { className: 'dshpcl-muted', style: { marginTop: '4px', fontSize: '12px' } }, translate('updateCheckFailed') + '：' + String(updateInfo.error || ''))
+              : null,
           isMain
             ? h(
                 'div',
                 { className: 'dshpcl-detail-actions' },
-                // 主 Harness 只保留两种能力，其余（启动/停止/改名/删除/装运行时）一律不出现。
-                h(Btn, { icon: 'refresh', disabled: busy !== '', onClick: () => onReload() }, translate('refresh')),
+                // 主 Harness 只保留刷新 / 版本更新 / 封包，其余（启动/停止/改名/删除/装运行时）一律不出现。
+                h(Btn, { icon: 'refresh', disabled: busy !== '', onClick: () => { onReload(); loadUpdateInfo(true) } }, translate('refresh')),
+                // 版本更新：是当前最新版本时 disabled（.dshpcl-btn:disabled → 半透明灰、cursor:not-allowed）。
+                h(
+                  Btn,
+                  {
+                    small: true,
+                    icon: 'download',
+                    disabled: updateDisabled,
+                    title: upToDate
+                      ? translate('updateAlreadyLatest') + ' · v' + updateInfo.latestVersion
+                      : updateAvailable
+                        ? translate('updateAvailableHint').replace('{latest}', updateInfo.latestVersion).replace('{current}', updateInfo.currentVersion)
+                        : updateFailed
+                          ? String(updateInfo.error || translate('updateCheckFailed'))
+                          : '',
+                    onClick: () => {
+                      if (updateAvailable) setShowUpdate(true)
+                      else if (updateFailed) loadUpdateInfo(true)
+                    },
+                  },
+                  updateChecking ? translate('updateChecking') : translate('updateVersion'),
+                ),
                 // 只留一个封包入口：点开弹窗再选「要不要带用户数据」。
                 // 之前是两个平级按钮（封包 / 封包+数据），共用 busy==='pack' 状态，
                 // 点其中一个会让另一个也显示"读取中"，看起来像卡死。
@@ -1589,6 +1710,49 @@ window.__ModuleLoader__.load({
                 h(Btn, { small: true, onClick: () => onAskRename(save) }, translate('rename')),
                 h(Btn, { small: true, variant: 'danger', icon: 'trash', onClick: () => onAskDelete(save) }, translate('remove')),
               ),
+          isMain && showUpdate && checkOk
+            ? h(
+                'div',
+                {
+                  className: 'dshpcl-overlay',
+                  onMouseDown: (event) => {
+                    if (event.target === event.currentTarget) setShowUpdate(false)
+                  },
+                },
+                h(
+                  'div',
+                  {
+                    className: 'dshpcl-dialog',
+                    style: { width: 'min(520px, 100%)' },
+                    role: 'dialog',
+                    'aria-modal': 'true',
+                  },
+                  h('h2', null, translate('updateConfirmTitle')),
+                  h(
+                    'div',
+                    { style: { fontSize: '13px', marginBottom: '8px', fontWeight: '600' } },
+                    translate('updateConfirmLead')
+                      .replace('{current}', updateInfo.currentVersion)
+                      .replace('{latest}', updateInfo.latestVersion),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dshpcl-muted', style: { marginBottom: '8px' } },
+                    translate('updateConfirmSize').replace(
+                      '{mb}',
+                      String(Math.max(0, Math.round((Number(updateInfo.size) || 0) / 1024 / 1024))),
+                    ),
+                  ),
+                  h('div', { className: 'dshpcl-muted', style: { marginBottom: '12px' } }, translate('updateConfirmNote')),
+                  h(
+                    'div',
+                    { className: 'dshpcl-dialog-actions' },
+                    h(Btn, { onClick: () => setShowUpdate(false) }, translate('cancel')),
+                    h(Btn, { variant: 'primary', onClick: () => doUpdate() }, translate('updateStart')),
+                  ),
+                ),
+              )
+            : null,
           isMain && showPack
             ? h(
                 'div',
@@ -1803,7 +1967,9 @@ window.__ModuleLoader__.load({
                         ? 'progressDone'
                         : progress.phase === 'importing'
                           ? 'progressImporting'
-                          : 'progressPacking',
+                          : progress.phase === 'updating'
+                            ? 'progressUpdating'
+                            : 'progressPacking',
                   ),
                 ),
                 h(

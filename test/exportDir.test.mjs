@@ -7,10 +7,15 @@ import test from 'node:test'
 
 import { ensureDir, resolveExportDir } from '../lib/routes.js'
 
+const isWindows = process.platform === 'win32'
+
 /**
  * 导出目录解析：用户填了就用用户的，没填就用默认。
  * 重点是别把合法目标误判成非法——曾经因为用 `resolve(dir,'..') === dir`
  * 判穿越，把磁盘根目录（E:\）当成非法，用户填 E:\ 直接被拒。
+ *
+ * 路径类用例按平台取各自的写法：Windows 盘符路径在 Linux 上不是绝对路径，
+ * POSIX 的 /etc 在 Windows 上也不是系统目录。
  */
 test('导出目录：留空走默认，且标记为非自定义', () => {
   const result = resolveExportDir('', 'D:/saves/exports')
@@ -20,16 +25,18 @@ test('导出目录：留空走默认，且标记为非自定义', () => {
 })
 
 test('导出目录：磁盘根目录是合法目标（这里曾经误判过）', () => {
-  for (const raw of ['E:\\', 'F:\\', 'D:\\']) {
+  const roots = isWindows ? ['E:\\', 'F:\\', 'D:\\'] : ['/', '/mnt', '/tmp']
+  for (const raw of roots) {
     const result = resolveExportDir(raw, 'fallback')
     assert.equal(result.error, undefined, raw + ' 不应被拒绝')
     assert.equal(result.custom, true)
-    assert.ok(result.dir.length >= 2)
+    assert.ok(result.dir.length >= 1)
   }
 })
 
 test('导出目录：普通绝对路径通过', () => {
-  const result = resolveExportDir('D:\\data\\packs', 'fallback')
+  const raw = isWindows ? 'D:\\data\\packs' : '/tmp/data/packs'
+  const result = resolveExportDir(raw, 'fallback')
   assert.equal(result.error, undefined)
   assert.equal(result.custom, true)
   assert.ok(result.dir.endsWith('packs'))
@@ -42,7 +49,9 @@ test('导出目录：相对路径拒绝并提示正确写法', () => {
 })
 
 test('导出目录：系统目录拒绝', () => {
-  const blocked = ['C:\\Windows', 'C:\\Windows\\System32', 'C:\\Program Files\\x', 'C:\\ProgramData']
+  const blocked = isWindows
+    ? ['C:\\Windows', 'C:\\Windows\\System32', 'C:\\Program Files\\x', 'C:\\ProgramData']
+    : ['/etc', '/usr/bin', '/boot', '/var/log', '/proc']
   for (const raw of blocked) {
     const result = resolveExportDir(raw, 'fallback')
     assert.ok(result.error, raw + ' 应当被拒绝')
@@ -78,7 +87,7 @@ test('导出目录：真正的相对路径仍然拒绝，并提示可以用别�
 
 test('ensureDir：对已存在的磁盘根目录不抛错（这里曾经 EPERM）', async () => {
   // Windows 上对已存在的盘根调 mkdir(recursive) 会 EPERM；ensureDir 先判存在性来避开
-  const roots = process.platform === 'win32' ? ['C:\\'] : ['/']
+  const roots = isWindows ? ['C:\\'] : ['/']
   for (const root of roots) {
     if (!existsSync(root)) continue
     await assert.doesNotReject(() => ensureDir(root), '对已存在的根目录不应抛错')

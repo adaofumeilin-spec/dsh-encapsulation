@@ -265,16 +265,40 @@ dsh plugin --profile desktop add dsh-encapsulation
 
 ### 列表里那条「主 Harness」是什么
 
-列表最上面固定有一条「主 Harness」——就是你正在用的这个 DSH 本身。它不是存档，所以只给两个操作：
+列表最上面固定有一条「主 Harness」——就是你正在用的这个 DSH 本身。它不是存档，所以只给三种操作：
 
 | 操作 | 说明 |
 |---|---|
-| **刷新** | 重新探测版本与安装目录 |
+| **刷新** | 重新探测版本与安装目录，并强制重新检查更新 |
+| **版本更新** | 对比官方更新源：有新版本时可点；**当前已是最新版本时按钮置灰不可点** |
 | **封包 / 封包 + 数据** | 导出整套安装（见 [C](#c-打包给别人)） |
 
 启动、停止、改名、删除、安装运行时**一律不提供**——它本来就是正在跑的进程，也没有 `*.dsave.json`。
 
 非 Windows 或非 Electron 打包版（比如从 npm 装的纯 node 版）时**这条不会出现**。
+
+#### 版本更新怎么工作
+
+- **检测**：当前版本读安装目录 `resources/app.asar` 的 `package.json`；最新版本读
+  `resources/app-update.yml` 指向的官方 feed（如 `.../feeds/win-x64/nightly.yml`），按 semver 比较。
+  检查结果缓存 10 分钟，点「刷新」强制重查。可用 `DSH_ENCAPSULATION_UPDATE_FEED` 覆盖 feed 地址。
+- **按钮状态**：有新版本才可点击；已是最新（当前 ≥ 最新）时 `disabled`（半透明灰、不可点）；
+  检查失败时可点击重试。
+- **点击后**：确认弹窗（当前 → 最新、安装包大小）→ 下载官方安装程序到
+  `~/.dsh/data/dsh-encapsulation/updates/` → 校验大小与 sha512 → 启动官方安装向导。
+  校验不过会删除下载的文件并报错。已下载且校验通过的同版本包会直接复用。
+- **防崩：更新前自动关闭所有第三方插件**。在下载、校验通过、启动安装程序之前：
+  - `dsh.profile.bundles` 里移除非 `@deepseek-ai/*` 的 bundle（官方内核 bundle 保留）；
+  - `cordis.patch.yml` 末尾追加所有第三方条目（含 insert 子项）的 `disabled: true` 覆盖；
+  - 原 `package.json` / `cordis.patch.yml` 全文备份到
+    `~/.dsh/data/dsh-encapsulation/update-plugin-guard.json`；
+  - 新版本首次启动只加载官方内核（dsh-encapsulation 自己也会被关闭）；需要时在 DSH 原生「插件」管理里
+    逐个重新启用，或用备份恢复。关闭插件失败不会启动安装程序；安装程序启动失败会自动回滚插件状态。
+- **安装**：官方安装向导默认装回它记住的原安装目录（覆盖升级）；用户数据在 `~/.dsh`，不受影响。
+  安装时当前 DSH 会退出，装完重新打开 DSH 即完成更新。
+- **迁移包版主 Harness**：如果当前主 Harness 是从封包解压出来的（不是官方安装器装的），官方安装器不会
+  认这个目录，会装到默认目录 `%LOCALAPPDATA%\Programs\DeepSeek Harness`；装完请从新位置的 DSH 启动。
+  插件不会强制传 `/D=`，避免把向导导向一个它拒绝覆盖的目录。
 
 ### 它读什么
 

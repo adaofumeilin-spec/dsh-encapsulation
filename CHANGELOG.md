@@ -3,6 +3,160 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.16.0] - 2026-12-16 —— 更新前自动关闭所有第三方插件（防崩）
+
+- **开始更新主 Harness 时，先自动关闭当前 profile 的所有第三方插件，新版本首次启动只加载官方内核。**
+
+  背景：DSH 版本更新后旧第三方插件经常加载失败，甚至把整个界面拖崩。现在点「下载并更新」后，
+  在下载、校验通过、启动安装程序**之前**执行「关闭所有第三方插件」：
+
+  - `~/.dsh/profiles/<当前profile>/package.json` → `dsh.profile.bundles`：移除所有非 `@deepseek-ai/*` 的 bundle；
+    `@deepseek-ai/*`（`dsh-base` / `dsh-web-app` 等官方内核）保留，否则 DSH 起不来；`dependencies` 保留（只是关闭，不是卸载）。
+  - `cordis.patch.yml`：给文件中所有第三方条目（顶层 override 与 `insert` 子项，判定标准是 `name` 不以 `@deepseek-ai/` 开头）
+    在文件末尾追加 `- id / name / disabled: true` 覆盖；原内容、注释、官方条目一律不改。
+  - 备份：改动前把 `package.json` 与 `cordis.patch.yml` 原文写进
+    `~/.dsh/data/dsh-encapsulation/update-plugin-guard.json`（含禁用清单）。
+  - 失败保护：关闭插件失败 → 接口 500、不启动安装程序；安装程序启动失败 → 自动用备份回滚插件状态并在报错里说明。
+  - 幂等：已经关闭的不会重复追加，第二次调用 `changed:false`（不会覆盖首次备份）。
+  - **dsh-encapsulation 自己也是第三方插件，同样会被关闭**；新版本启动后请在 DSH 原生「插件」管理里按需重新启用，
+    或直接用备份文件恢复原配置（`pluginGuard.restorePlugins(backupFile)`）。
+  - 接口 `POST /dsh-encapsulation/main-harness/update` 的响应新增 `pluginsGuard`：
+    `{ changed, profile, bundles[], entries[], backupFile }`；确认弹窗文案和操作提示写明「更新会先关闭所有第三方插件」。
+  - 新增 `lib/pluginGuard.js`：`disableAllPlugins` / `restorePlugins` / `scanPatchText` / `partitionBundles` 等纯逻辑，
+    `createRoutes` 支持注入 `disablePlugins` / `restorePlugins`（测试用 spy，绝不碰真实 profile）。
+
+- **测试**：`node --test test/*.test.mjs` → 108 / 108 通过（新增 `test/pluginGuard.test.mjs` 10 条 +
+  `test/updateRoutes.test.mjs` 3 条 + tar.gz 上传导入回归 1 条）。另外用本机真实 desktop profile 的**临时副本**验证：
+  22 个第三方 bundle 被关闭、2 个官方 bundle 保留、patch 追加 5 个第三方条目的 disabled 覆盖
+  （dsh-context / dsh-purge / dsh-encapsulation / vm-control / comfyui-experience）、二次调用 changed:false、
+  恢复后两份文件与原文逐字节一致。
+
+### VM 实测（dsh-test-win，Windows 10 22H2，只在虚拟机里做）
+
+1. 0.16.0 部署到 VM 的 `linked-plugins\dsh-encapsulation`，VM 内 node v24.21.0 跑 pluginGuard / updater /
+   updateRoutes 三个测试文件 → 22 pass / 0 fail。
+2. 为在界面上触发「有新版本」，用 `DSH_ENCAPSULATION_UPDATE_FEED` 指向宿主机假 feed
+   （latest 0.4.0-rc.1；下载地址、大小、sha512 仍指向真实的 0.3.0-rc.2 安装包）。
+   0.3.0-rc.2 的存档管理显示「发现新版本 v0.4.0-rc.1（当前 v0.3.0-rc.2）」；确认弹窗带新文案：
+   「开始更新时会先把所有第三方插件设为关闭（原配置会备份）…」。
+3. 点「下载并更新」：复用已缓存并通过 sha512 校验的安装包（`cached:true`）→ **立刻把 profile 改成全关**：
+   - `dsh.profile.bundles` 25 → 3（`@deepseek-ai/dsh-base`、`dsh-web-app`、`dsh-desktop-host`）；
+   - `cordis.patch.yml` 末尾追加 5 条 disabled 覆盖
+     （dsh-context / dsh-purge / dsh-encapsulation / vm-control / comfyui-experience）；
+   - 备份 `update-plugin-guard.json`（createdAt 03:19:59Z；bundlesDisabled 22 条、entriesDisabled 5 条）。
+   DSH 的 HMR 随即热卸载插件——左侧「存档管理」等入口立即消失。
+4. 同目录覆盖安装时，官方安装器弹出「DeepSeek Harness 正在运行，请先在系统托盘中退出应用后重试」。
+   退出全部 DSH 进程后重新运行 `updates/` 里的安装包 → 立即安装 → 完成 → 0.3.0-rc.2 启动：
+   **左侧只剩「插件 / 自动化任务 / 更多」，没有任何第三方插件入口**（存档管理、上下文洞察、演示文稿都不在），
+   插件页也不再列出第三方插件 —— 新版本首次启动只加载了官方内核，没有旧插件参与启动。
+5. 收尾：用 guard 备份把 profile 恢复回更新前（25 个 bundle），重启 DSH，VM 恢复为测试前状态。
+
+实测后补充的文案：确认弹窗与接口 `note` 都写明「若安装向导提示 DeepSeek Harness 正在运行，请先从系统托盘退出
+DSH，再重新运行已下载的安装程序（`~/.dsh/data/dsh-encapsulation/updates/`）」。
+
+> 测试期发现：在 VM 里跑 **旧版** `test/updateRoutes.test.mjs`（未带 disablePlugins 注入）时，默认实现会直接改真实的
+> `~/.dsh/profiles/desktop`（这正是生产行为）。0.16.0 的测试 fixture 已显式注入 spy；跨机验证时务必先同步新版测试文件，
+> 或在临时 profile 上跑。
+
+### Linux 双机验证与跨平台修复（2026-12-21，两台 VMware Ubuntu 24.04）
+
+第二台 Linux VM：`dsh-test-linux-b`（完整克隆自 `dsh-test-linux` 的关机状态；新 UUID / 新 MAC，静态 IP
+`192.168.109.130`；原机 `dsh-test-linux` 仍是 DHCP `192.168.109.129`）。两机均为 Ubuntu 24.04.5 / Node v22.23.5，
+互相能访问 22 端口。
+
+首次用 `tools/vm-test/run.mjs` 在两台机上跑全套 `test/*.test.mjs`：两台都 **99 pass / 8 fail**，暴露出三处
+Windows-only 假设；修复后两台都是 **108 / 108 通过**，`node scripts/selfcheck.mjs` 各 7/7 全过。
+
+1. **verifyPack 依赖外部 `tar -tf` 列 zip 条目，Linux 上必失败。**
+   Windows 的 bsdtar 能列 zip，GNU tar 不支持 → Linux 上校验主 Harness 备份一律返回「tar -tf 失败，包可能损坏」。
+   修法：`lib/zip.js` 新增 `listZipEntries()` 直接读 zip 中央目录（只读尾部 64 KB + 中央目录，不读条目内容），
+   `verifyPack` 改为 async 并改用它；顺带修了 `resources/app.asar` 会被 `app.asar.unpacked/` 的前缀误匹配成「存在」的判断
+   （文件条目改为精确匹配，目录仍按前缀匹配）。
+2. **resolveExportDir 只拦 Windows 系统目录，Linux 上的 /etc、/usr 等不受保护；exportDir 测试写死了 Windows 路径。**
+   实现按 `process.platform` 分平台：Windows 仍拦 `C:\Windows / Program Files / ProgramData`；Linux 拦
+   `/bin /sbin /etc /usr /boot /dev /proc /sys /lib /lib64 /run /var /root`；绝对路径报错示例也按平台给。
+   `test/exportDir.test.mjs` 的根目录 / 普通路径 / 系统目录断言改成平台分支（Linux 用 `/`、`/tmp/data/packs`、`/etc` 等）。
+3. **`pack/import` 的 dataBase64 上传分支强制给文件名拼 `.zip`，Linux 导出的 `.dsavepack.tar.gz` 被当 zip 解压。**
+   实测：A 机导出 1115 字节 `.dsavepack.tar.gz` → 传到 B 机 → B 机上传导入报
+   「不是有效的 zip：找不到中央目录结尾（EOCD）」。修法：按内容魔数判容器（`1f 8b` → tar.gz，`50 4b` → zip，
+   兜底再按文件名），落盘时保留或补正确的扩展名（tar.gz / zip）。新增回归测试：把 zip 重打成 tar.gz，
+   用不带扩展名的 fileName 走 dataBase64 上传，必须导入成功。
+
+**跨机封包实测**（`tools/vm-test/cross-pack.mjs`，全程走插件 HTTP 路由 + 各自机器的临时 savesDir，不碰真实存档）：
+
+| 方向 | 导出 | 导入 | 校验 |
+|---|---|---|---|
+| A → B | `.dsavepack.tar.gz` 1115 字节 | 成功（新 id `cross-linux`） | 12/12 全过 |
+| B → A | `.dsavepack.tar.gz` 1114 字节 | 成功（新 id `cross-linux`） | 12/12 全过 |
+
+12 项校验：id 一致、isolation 重写为新 id、session 内容、`.credentials.yaml` 密钥、attachments、node_modules 依赖、
+profile package.json、plugins.json 两条（含 enabled:false）、saves 列表、save 详情接口可读、同一封包二次导入 id 避让
+（`cross-linux-2`）、两次导入后存档数为 2。（workspace 目录按现有设计不随封包迁移。）
+
+## [0.15.0] - 2026-12-16 —— 主 Harness 版本更新
+
+- **存档管理 → 主 Harness 新增「版本更新」按钮；当前已是最新版本时按钮置灰且不可点击。**
+
+  | 状态 | 按钮 |
+  |---|---|
+  | 检测到新版本（当前 < feed 最新） | 可点击 → 弹出确认框 → 下载并启动官方安装向导 |
+  | 当前 == 最新，或当前 > 最新 | `disabled`（半透明灰 + `cursor:not-allowed`），旁边显示「已是最新版本 · vX」 |
+  | 检查失败（断网 / feed 不可解析） | 可点击重试，标题显示原因 |
+  | 正在检查 / 正在下载 | `disabled`，按钮显示「检查更新…」/「正在更新…」 |
+
+- **版本检测：不写死版本号，读官方更新源。**
+
+  1. 当前版本来自 `detectMainHarness()`（读 `resources/app.asar` 里的 `package.json`）：本机实测 `@deepseek-ai/dsh-desktop@0.2.2-rc.5`；
+  2. 最新版本来自安装目录里的 `resources/app-update.yml`：`provider: generic` + `url` + `channel: nightly`
+     → `https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml`（读不到时退回这个内置地址）；
+  3. 解析 feed 的 `version / files[].url / size / sha512 / releaseDate`，按 semver 比较（正确处理 `0.2.2-rc.5 < 0.3.0-rc.2`、`rc.5 < rc.10`、`rc < 正式版`）；
+  4. 版本检查结果内存缓存 10 分钟（同一安装版本 + 同一 feed 不重复联网）；点「刷新」或 `?refresh=1` 强制重查。
+  5. 可用 `DSH_ENCAPSULATION_UPDATE_FEED` 环境变量覆盖 feed 地址（离线测试 / 内网镜像）。
+
+  2026-12-16 真实 feed 实测：
+
+  ```
+  当前 0.2.2-rc.5 → 最新 0.3.0-rc.2（updateAvailable=true）
+  安装包 https://download.deepseek.com/dsh-desk/bin/win-x64/stable/deepseek-harness-0.3.0-rc.2-win-x64.exe
+  大小   312,603,688 字节
+  sha512 NZ65rWC/sdicOeSLc57jshUH9ELEtakAJBkWCgR9IoEXKX/8ovks6DuJlNZ7UOp+ASKtGMRp5a4mC5FLKUQISw==
+  ```
+
+- **更新流程：下载 → 大小与 sha512 双校验 → 启动官方安装向导（不会静默覆盖程序）。**
+
+  - `POST /dsh-encapsulation/main-harness/update` 必须带 `{ confirm: true }`（防误触）；
+  - 安装包下载到 `~/.dsh/data/dsh-encapsulation/updates/<文件名>`（可用 `DSH_ENCAPSULATION_UPDATE_DIR` 改），先写 `.part`，
+    大小不符或 sha512 不匹配时删除 `.part` 并报错，绝不留半成品；
+  - 同一版本已下载且校验通过时直接复用，不重复下载 300+ MB；
+  - 校验通过后用 `cmd /c start "" "<installer>"` 启动官方安装向导（与双击同一路径）；
+    安装程序覆盖的是程序文件，用户数据在 `~/.dsh`，不受影响；安装时当前 DSH 会退出，装完重新打开即可；
+  - `{ silent: true }` 透传 NSIS `/S`（仅自动化测试用）；
+  - 下载进度复用 `/dsh-encapsulation/progress`（`phase: 'updating'`），界面右下角浮窗显示百分比与 MB。
+
+- **新增接口**：`GET /dsh-encapsulation/main-harness/update-info`、`POST /dsh-encapsulation/main-harness/update`。
+  主 Harness 行的 `capabilities` 从 `['refresh','pack']` 变为 `['refresh','pack','update']`。
+
+- **测试**：`node --test test/*.test.mjs` → 93 / 93 通过（新增 `test/updater.test.mjs` 15 条 +
+  `test/updateRoutes.test.mjs` 8 条 + client 源码断言 1 条）。覆盖真实 feed 形态解析、semver 比较、缓存与强制刷新、
+  sha512 校验失败清理、已最新时不下载、确认参数、静默参数、已下载复用、安装器启动参数。
+
+### VM 实测（dsh-test-win，Windows 10 22H2，全程只在虚拟机里做）
+
+1. 部署 0.15.0 到 VM 的 linked-plugins\dsh-encapsulation（备份旧版到 `.bak-0.14.0`），重启 DSH（0.2.2-rc.5）；
+   VM 内用自带 node v24.21.0 跑 updater / updateRoutes / client / mainHarness 四个测试文件 → 36 pass / 0 fail；
+   真实 feed 检查：`0.2.2-rc.5 → 0.3.0-rc.2`，`updateAvailable=true`。
+2. 存档管理 → 主 Harness 显示「发现新版本 v0.3.0-rc.2（当前 v0.2.2-rc.5）」，「版本更新」按钮可点。
+3. 点击「版本更新」→ 确认弹窗（当前 v0.2.2-rc.5 → 最新 v0.3.0-rc.2，安装包 298 MB）→「下载并更新」：
+   约 8 秒下载 312,603,688 字节，浮窗 100% / 298 MB，sha512 校验通过，官方安装向导弹出。
+4. 向导「立即安装」解压完成 →「完成」→ 新版 0.3.0-rc.2 启动（装在
+   `%LOCALAPPDATA%\Programs\DeepSeek Harness`，见下面第 5 条）。
+5. **重要行为**：VM 里的旧主 Harness（`C:\dsh-home`）是从迁移包解压的，不是官方安装器装的，
+   官方安装器不认这个目录（手动强制 `/D=C:\dsh-home` 会报「请选择空文件夹，或 DeepSeek Harness 原来的安装目录」）。
+   所以插件里**故意不传 `/D=`**，让安装器自己判断：迁移包版会装到默认目录，官方安装版会用它记住的原目录。
+   确认弹窗与接口 note 都写明了这一点。
+6. 新版 DSH 0.3.0-rc.2 的存档管理里：主 Harness `@deepseek-ai/dsh-desktop@0.3.0-rc.2`，
+   提示「已是最新版本 · v0.3.0-rc.2」，「版本更新」按钮**置灰且不可点击**；27 个插件在 0.3.0-rc.2 下正常加载。
+
 ## [0.14.1] - 2026-12-16 —— 封包完整性修复（Windows VM 实测）
 
 - **修复：封包报「失败」却在桌面留下一个缺文件的半成品 zip（tar 遇到不可读文件后中止遍历）。**

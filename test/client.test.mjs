@@ -101,3 +101,28 @@ test('client bundle：工作台能渲染出根节点而不抛错', () => {
   assert.ok(Array.isArray(tree.children) && tree.children.length > 0, '应该渲染出子节点')
   assert.equal(typeof tree.children[0].type, 'function')
 })
+
+test('主 Harness 版本更新按钮：最新版本时置灰不可点，有新版本才可点', () => {
+  // 检查更新：进入主 Harness 详情时自动拉 update-info，刷新时带 refresh=1 绕过缓存
+  assert.ok(source.includes('/dsh-encapsulation/main-harness/update-info'), '应请求 update-info')
+  assert.ok(source.includes("'?refresh=1'"), '刷新应强制重新检查')
+  // 更新动作必须带 confirm:true（后端拒绝无确认的更新）
+  assert.ok(source.includes('/dsh-encapsulation/main-harness/update'), '应调用 update 接口')
+  assert.ok(source.includes('{ confirm: true }'), '更新请求应带 confirm:true')
+  // 按钮：当前已是 upToDate 时 disabled；禁用态样式为半透明灰 + not-allowed
+  assert.ok(source.includes('disabled: updateDisabled'), '版本更新按钮应使用 updateDisabled')
+  assert.ok(source.includes('upToDate ||'), 'disabled 逻辑应包含 upToDate')
+  assert.ok(source.includes('updateAvailable'), '应只在有新版时可点')
+  assert.ok(source.includes('updateAvailable) setShowUpdate(true)'), '有新版时点击应弹出确认框')
+  assert.ok(source.includes('updateVersion'), '按钮文案 key 应为 updateVersion')
+  assert.ok(source.includes('.dshpcl-btn:disabled{opacity:.5;cursor:not-allowed}'), '禁用态应是灰色且不可点')
+  // 有新版时显示对比提示；检查失败显示错误 + 可重试
+  assert.ok(source.includes('updateAvailableHint'), '应提示当前版本与最新版本')
+  assert.ok(source.includes('updateCheckFailed'), '检查失败应提示可重试')
+  // 进度浮窗识别更新阶段
+  assert.ok(source.includes("progress.phase === 'updating'"), '进度浮窗应识别 updating 阶段')
+  assert.ok(source.includes("progressUpdating: '正在下载更新'"), '中文应有更新进度文案')
+  assert.ok(source.includes("progressUpdating: 'Downloading update'"), '英文应有更新进度文案')
+  assert.ok(source.includes("updateConfirmTitle: '更新主 Harness'"), '中文应有更新确认弹窗标题')
+  assert.ok(source.includes("updateConfirmTitle: 'Update main Harness'"), '英文应有更新确认弹窗标题')
+})

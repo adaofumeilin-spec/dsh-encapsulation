@@ -239,3 +239,36 @@ async function readAll(dir) {
   }
   return text
 }
+
+test('封包：dataBase64 上传 tar.gz 封包（文件名没有扩展名）也能导入', async () => {
+  const env = await fixture()
+  try {
+    const exported = await call(env.base, '/dsh-encapsulation/pack/export', {
+      id: 't1',
+      includeRuntime: false,
+      includeDeps: false,
+      includeSessions: false,
+      includeSecrets: false,
+    })
+    assert.equal(exported.status, 200)
+    // 解出导出的包，再用 tar -czf 重压成 tar.gz（等价于 Linux 端导出的 .dsavepack.tar.gz）
+    const extracted = join(env.root, 'to-targz')
+    await mkdir(extracted, { recursive: true })
+    await run(TAR, ['-xf', exported.json.file, '-C', extracted])
+    const tgz = join(env.root, 'pack-upload.tar.gz')
+    await run(TAR, ['-czf', tgz, '-C', extracted, '.'])
+    const buf = await readFile(tgz)
+
+    // 故意给一个不带扩展名的文件名：容器类型必须靠内容魔数判断，不能靠名字
+    const imported = await call(env.base, '/dsh-encapsulation/pack/import', {
+      dataBase64: buf.toString('base64'),
+      fileName: 'pack-upload.bin',
+    })
+    assert.equal(imported.status, 200, JSON.stringify(imported.json))
+    assert.equal(imported.json.ok, true)
+    const dsave = JSON.parse(await readFile(join(env.savesDir, imported.json.id + '.dsave.json'), 'utf8'))
+    assert.equal(dsave.id, imported.json.id)
+  } finally {
+    await env.close()
+  }
+})

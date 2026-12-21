@@ -97,12 +97,12 @@ test('listDataPlugins：没有 data 目录时返回空数组而不是抛错', as
   }
 })
 
-test('主 Harness 行：标记为 main / readonly，且只给 refresh 与 pack 两个能力', () => {
+test('主 Harness 行：标记为 main / readonly，能力只有 refresh / pack / update', () => {
   const row = mainHarnessRow(FAKE_INFO)
   assert.equal(row.id, '__main__')
   assert.equal(row.kind, 'main')
   assert.equal(row.readonly, true)
-  assert.deepEqual(row.capabilities, ['refresh', 'pack'], '不能有启动/改名/删除这些能力')
+  assert.deepEqual(row.capabilities, ['refresh', 'pack', 'update'], '不能有启动/改名/删除这些能力')
   assert.equal(row.harness, '@deepseek-ai/dsh-desktop@0.2.2-rc.5')
   assert.equal(row.runtime.status, 'running', '它就是当前正在跑的这个进程')
   assert.equal(row.file, null, '没有存档文件')
