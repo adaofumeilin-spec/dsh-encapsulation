@@ -284,9 +284,15 @@ dsh plugin --profile desktop add dsh-encapsulation
   检查结果缓存 10 分钟，点「刷新」强制重查。可用 `DSH_ENCAPSULATION_UPDATE_FEED` 覆盖 feed 地址。
 - **按钮状态**：有新版本才可点击；已是最新（当前 ≥ 最新）时 `disabled`（半透明灰、不可点）；
   检查失败时可点击重试。
-- **点击后**：确认弹窗（当前 → 最新、安装包大小）→ 下载官方安装程序到
+- **点击后**：确认弹窗（当前 → 最新、安装包大小）→ 后台任务：下载官方安装程序到
   `~/.dsh/data/dsh-encapsulation/updates/` → 校验大小与 sha512 → 启动官方安装向导。
   校验不过会删除下载的文件并报错。已下载且校验通过的同版本包会直接复用。
+- **后台任务，不占住请求**：`POST /dsh-encapsulation/main-harness/update` 立即返回
+  `{ ok:true, started:true, taskId }`，后续检查 / 下载 / 关插件 / 启动安装器都在后台执行；
+  进度（`kind:'update'` 的 `updating` → `done` / `error`）写进 `GET /dsh-encapsulation/progress`。
+  前端每 500ms 轮询：右下角浮窗显示「正在下载更新 xx%」，完成弹绿色通知（含关闭了多少第三方插件），
+  失败弹顶部红色错误条并在进度窗里显示具体原因。下载 300 MB 再久，也不会因为长连接被掐断而
+  变成「Failed to fetch + 失败 0%」。
 - **防崩：更新前自动关闭所有第三方插件**。在下载、校验通过、启动安装程序之前：
   - `dsh.profile.bundles` 里移除非 `@deepseek-ai/*` 的 bundle（官方内核 bundle 保留）；
   - `cordis.patch.yml` 末尾追加所有第三方条目（含 insert 子项）的 `disabled: true` 覆盖；
@@ -358,6 +364,9 @@ POST /dsh-encapsulation/pack/export   { id, includeRuntime, includeDeps, include
 POST /dsh-encapsulation/pack/import   { path } 或 { fileName, dataBase64 }
 GET  /dsh-encapsulation/main-harness
 POST /dsh-encapsulation/main-harness/export  { includeUserData, plugins?, dataPlugins?, includeSecrets?, outDir? }
+       → 立即返回 { ok:true, started:true, taskId }；打包进度/结果走 GET /dsh-encapsulation/progress（kind:'main-pack'）
+POST /dsh-encapsulation/main-harness/update  { confirm:true, silent? }
+       → 立即返回 { ok:true, started:true, taskId }；下载/校验/关插件/启动安装器的结果走 /progress（kind:'update'）
 POST /dsh-encapsulation/main-harness/import  { path }
 ```
 
@@ -366,7 +375,7 @@ POST /dsh-encapsulation/main-harness/import  { path }
 - **DSH** ≥ 0.2.1-rc.1（`engines.dsh`）；**Node** ≥ 22
 - **pnpm** 在 PATH 里：装运行时、装插件、主 Harness 安装都走它
 - 平台：Windows 完整（`tar.exe` / `taskkill` / `rundll32`）；
-  **Linux 已实测**（Ubuntu 24.04.5 + Node 22.23.5：测试 29/29、`selfcheck.mjs` 7 项全绿）；
+  **Linux 已实测**（Ubuntu 24.04.5 + Node 22.23.5：测试 115/115、`selfcheck.mjs` 7 项全绿）；
   macOS 走 `open`，darwin 分支由 `platform.test.mjs` 注入覆盖，**未在真机实测**
 - Linux 前置：`pnpm` 与 `xdg-open`（`apt install xdg-utils`），`node scripts/selfcheck.mjs` 会逐项告诉你缺什么
 - 零运行时依赖：zip 由 `lib/zip.js` 用 `node:zlib` 进程内处理，不需要 `unzip`
@@ -375,7 +384,7 @@ POST /dsh-encapsulation/main-harness/import  { path }
 
 ```bash
 node scripts/selfcheck.mjs   # 这台机器能不能用：node / tar / pnpm / 平台命令
-npm test                     # 29 项
+npm test                     # 115 项
 ```
 
 `npm test` 覆盖：封包往返、密钥默认不带、client 契约、三平台命令分支、zip 解压器（store/deflate/路径穿越/非 zip）。

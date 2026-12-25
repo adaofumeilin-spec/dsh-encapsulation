@@ -3,6 +3,54 @@
 本文件记录 dsh-encapsulation 的所有值得注意的变更。
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.17.0] - 2026-12-25 —— 版本更新改成后台任务（修「Failed to fetch + 失败 0%」）
+
+用户反馈（0.2.2-rc.5，官方安装版）：点「下载并更新」后顶部出现红色 `Failed to fetch`，
+右下角进度浮窗停在「失败 0%」。
+
+- **根因**：0.16.0 的 `POST /dsh-encapsulation/main-harness/update` 是**同步长请求**——要等 300 MB
+  下载完、校验、关插件、启动安装器之后才写响应。下载慢 / 网络抖动 / 中间层超时会让前端 fetch
+  断成 `Failed to fetch`，而后端还在跑；用户既没进度也看不到真实错误。且后端所有 error 分支都把
+  `percent` 归零，界面就成了「失败 0%」。
+- **修法**：
+  - `POST /main-harness/update` **立即返回** `200 { ok:true, started:true, taskId }`；检查更新 →
+    下载/校验 → 关第三方插件 → 启动安装器都在后台任务里跑。结果字段与旧同步接口一致，放在
+    `GET /dsh-encapsulation/progress` 的 `progress.result`（`progress.kind === 'update'`）。
+  - 前端轮询 `/progress`：`updating` 显示下载进度；`done` 弹通知（含关闭了多少第三方插件）并刷新
+    界面；`error` 时顶部红条显示后台给出的真实原因，进度窗也显示错误文本；**`error` 保留失败时的
+    百分比**（不再归零）。通知用 `startedAt:phase` 去重，不会重复弹。
+  - 更新任务进行中（`progress.kind === 'update' && progress.phase === 'updating'`）「版本更新」按钮
+    禁用；重复 POST 仍由 `updateRunning` 返回 409。
+- 顺带修复备份包里的 `restore-links.ps1`：PS 5.1 下 `$pkg.dependencies.($p.id) = ...` 对
+  `@local/comfyui-image` 这类带 `/` 的依赖名会抛「找不到属性」并中止，第三方插件恢复不起来。
+  改成 `$pkg.dependencies.PSObject.Properties[$p.id]` 命中则赋 `Value`，否则 `Add-Member -Force`。
+- **同样的根因也命中了「封包 + 数据」**：`POST /dsh-encapsulation/main-harness/export` 原本是
+  同步打包 1 GB 的长请求（30~60 秒）。同样改为后台任务：`POST` 立即返回
+  `200 { ok:true, started:true, taskId }`，进度/结果写进 `progress.kind === 'main-pack'`；
+  前端轮询拿到 `done` 后弹「已导出 / 有 N 个文件没打进去 / 含明文凭据」提示（与旧同步返回一样），
+  `error` 在顶部红条与进度窗显示真实原因并**保留失败时的百分比**；打包中「封包+数据」按钮禁用，
+  重复打包返回 409，与「版本更新」任务互斥（进行中一方会 409 挡住另一方）。
+  `createRoutes` 新增可注入 `packMainHarness`（测试用 stub，不写 1 GB）。
+- **测试**：`test/updateRoutes.test.mjs` 全部改为轮询驱动，并新增「POST 立即返回、不等下载」
+  与「下载后校验失败保留进度百分比」两条用例；新增 `test/mainPackRoutes.test.mjs` 5 条
+  （POST 立即返回、打包中 409、失败保留百分比、实现抛错、非法目录 400）；
+  `node --test test/*.test.mjs` → **115 / 115 通过**。
+- **VM 实测**（dsh-test-win，Windows 10）：把 0.17.0 部署到 VM 的
+  `~/.dsh/linked-plugins/dsh-encapsulation` 后，用用户同版本 `C:\dsh-home` 的 0.2.2-rc.5 对真实 feed
+  （0.3.0-rc.5，安装包 298 MB，首次下载）走了一遍完整更新：
+  - 点「版本更新」→ 确认「下载并更新」→ POST 立即返回，右下角进度浮窗立刻显示「正在下载更新 xx%」；
+  - 进度走到 100%（298/298 MB）→ 校验 → 关闭 27 个第三方插件（bundle + patch 条目）→ 官方安装器窗口弹出
+    （「选择安装位置 / 立即安装」）；
+  - 界面顶部出现绿色完成通知「…已关闭 27 个第三方插件（原配置已备份），新版本启动时不会加载旧插件…」；
+  - 全程没有 `Failed to fetch`，进度百分比正常，失败态也保留百分比（单测覆盖）。
+  - 同一份部署里实测了 0.17.0 的「封包 + 数据」（勾选用户数据、插件全选、不带插件数据、不含凭据）：
+    点「封包 + 数据」→ 开始打包 → 确认约 730 MB → 按钮立刻变「读取中…」，右下角进度浮窗
+    「正在打包 14% → 26% → 57% → 69% → 100%（858 MB）」→ 完成通知
+    「已导出：C:\USERS\91466\EXPS\用户harness-0.2.2-rc.5-20261223-232044-data.zip」+ 进度窗「完成 100%」，
+    全程没有 `Failed to fetch`。（VM 里默认导出目录 `D:\创造dshPCL\saves\exports` 因为没有 D: 盘报 EPERM，
+    这是 VM 环境问题；在弹窗里把「导出到」改成 `C:/USERS/91466/EXPS` 后正常。该 EPERM 也是通过顶部
+    红条如实显示的，不是 `Failed to fetch`。）
+
 ## [0.16.0] - 2026-12-16 —— 更新前自动关闭所有第三方插件（防崩）
 
 - **开始更新主 Harness 时，先自动关闭当前 profile 的所有第三方插件，新版本首次启动只加载官方内核。**

@@ -1440,24 +1440,14 @@ window.__ModuleLoader__.load({
         setShowUpdate(false)
         setBusy('update')
         try {
+          // 更新是后台任务：POST 立即返回 { started: true }，下载/校验/关插件/启动安装器的
+          // 结果与进度都从 /progress 轮询里拿（长请求会被浏览器或代理掐断成 Failed to fetch）。
           const data = await postJson('/dsh-encapsulation/main-harness/update', { confirm: true })
-          if (data.upToDate) onNotify(translate('updateAlreadyLatestNotice'))
-          else {
-            const guard = data.pluginsGuard
-            const offCount =
-              guard && guard.changed === true
-                ? (Array.isArray(guard.bundles) ? guard.bundles.length : 0) + (Array.isArray(guard.entries) ? guard.entries.length : 0)
-                : 0
-            onNotify(
-              translate('updateStarted') +
-                (offCount > 0 ? ' · ' + translate('updatePluginsDisabled').replace('{n}', String(offCount)) : ''),
-            )
-          }
+          if (data.upToDate === true) onNotify(translate('updateAlreadyLatestNotice'))
         } catch (error) {
           onError(error && error.message ? error.message : String(error))
         } finally {
           setBusy('')
-          loadUpdateInfo(true)
         }
       }
 
@@ -1483,6 +1473,12 @@ window.__ModuleLoader__.load({
       // 常驻轮询进度（500ms 一次本地请求，开销可忽略）。
       // 不用 busy 触发的原因：存档的「导入封包」在 PackPane 里，它有自己的 busy，
       // SaveDetail 感知不到；常驻轮询才能覆盖所有触发来源。
+      // 版本更新（kind:'update'）的最终结果也在这里拿：done → 通知 + 刷新；error → 顶部错误条。
+      // handledUpdateRef 记住已处理过的「startedAt:phase」，避免 500ms 轮询把同一条通知弹多次。
+      const handledUpdateRef = useRef('')
+      const handledMainPackRef = useRef('')
+      const updateHooks = useRef({})
+      updateHooks.current = { onError, onNotify, onReload, loadUpdateInfo }
       useEffect(() => {
         const timer = setInterval(async () => {
           try {
@@ -1491,6 +1487,51 @@ window.__ModuleLoader__.load({
             if (state === null || state === undefined) return
             if (state.phase === 'packing' || state.phase === 'importing' || state.phase === 'updating' || state.phase === 'done' || state.phase === 'error') {
               setProgress(state)
+            }
+            if (state.kind === 'update' && (state.phase === 'done' || state.phase === 'error')) {
+              const key = String(state.startedAt || '') + ':' + state.phase
+              if (handledUpdateRef.current === key) return
+              handledUpdateRef.current = key
+              const api = updateHooks.current
+              const result = state.result || {}
+              if (state.phase === 'error') {
+                if (api.onError) api.onError(state.error || result.error || translate('updateCheckFailed'))
+              } else if (result.upToDate === true) {
+                if (api.onNotify) api.onNotify(translate('updateAlreadyLatestNotice'))
+              } else {
+                const guard = result.pluginsGuard
+                const offCount =
+                  guard && guard.changed === true
+                    ? (Array.isArray(guard.bundles) ? guard.bundles.length : 0) + (Array.isArray(guard.entries) ? guard.entries.length : 0)
+                    : 0
+                if (api.onNotify) {
+                  api.onNotify(
+                    translate('updateStarted') +
+                      (offCount > 0 ? ' · ' + translate('updatePluginsDisabled').replace('{n}', String(offCount)) : ''),
+                  )
+                }
+              }
+              if (api.loadUpdateInfo) api.loadUpdateInfo(true)
+              if (api.onReload) api.onReload()
+            }
+
+            if (state.kind === 'main-pack' && (state.phase === 'done' || state.phase === 'error')) {
+              const key = 'pack:' + String(state.startedAt || '') + ':' + state.phase
+              if (handledMainPackRef.current === key) return
+              handledMainPackRef.current = key
+              const api = updateHooks.current
+              const result = state.result || {}
+              if (state.phase === 'error') {
+                if (api.onError) api.onError(state.error || result.error || '打包失败')
+              } else if (api.onNotify) {
+                api.onNotify(translate('packExported') + '：' + (result.file || ''))
+                if (Array.isArray(result.skippedUnreadable) && result.skippedUnreadable.length > 0) {
+                  api.onNotify(translate('mainPackSkipped').replace('{n}', String(result.skippedUnreadable.length)))
+                }
+                if (result.includeUserData && result.includeSecrets) {
+                  api.onNotify(translate('mainPackSecretWarn'))
+                }
+              }
             }
           } catch {
             /* 轮询失败就跳过这一拍 */
@@ -1528,13 +1569,18 @@ window.__ModuleLoader__.load({
           if (outDir.trim() !== '') body.outDir = outDir.trim()
           // 自定义文件名：留空由后端生成（用户harness-版本-时间戳）
           if (packFileName.trim() !== '') body.fileName = packFileName.trim()
-          const result = await postJson('/dsh-encapsulation/main-harness/export', body)
-          onNotify(translate('packExported') + '：' + (result.file || ''))
-          if (Array.isArray(result.skippedUnreadable) && result.skippedUnreadable.length > 0) {
-            onNotify(translate('mainPackSkipped').replace('{n}', String(result.skippedUnreadable.length)))
-          }
-          if (includeUserData && result.includeSecrets) {
-            onNotify(translate('mainPackSecretWarn'))
+          // 打包是后台任务：POST 立即返回 { started: true }；完成/失败都从 /progress 轮询拿
+          // （kind:'main-pack'）。整包约 1 GB，挂在同步请求上会被中间层掐断成 Failed to fetch。
+          const started = await postJson('/dsh-encapsulation/main-harness/export', body)
+          if (started && started.ok === true && started.started !== true && started.file) {
+            // 兼容旧服务端（同步返回结果）
+            onNotify(translate('packExported') + '：' + (started.file || ''))
+            if (Array.isArray(started.skippedUnreadable) && started.skippedUnreadable.length > 0) {
+              onNotify(translate('mainPackSkipped').replace('{n}', String(started.skippedUnreadable.length)))
+            }
+            if (includeUserData && started.includeSecrets) {
+              onNotify(translate('mainPackSecretWarn'))
+            }
           }
         } catch (error) {
           onError(error && error.message ? error.message : String(error))
@@ -1615,7 +1661,9 @@ window.__ModuleLoader__.load({
       const updateAvailable = checkOk && updateInfo.updateAvailable === true
       const upToDate = checkOk && updateInfo.upToDate === true
       const updateFailed = updateInfo !== null && updateInfo.ok === false
-      const updateDisabled = busy !== '' || updateChecking || upToDate || (!updateAvailable && !updateFailed)
+      const updatingNow = progress !== null && progress.kind === 'update' && progress.phase === 'updating'
+      const packingNow = progress !== null && progress.kind === 'main-pack' && progress.phase === 'packing'
+      const updateDisabled = busy !== '' || updateChecking || upToDate || updatingNow || (!updateAvailable && !updateFailed)
 
       const tabs = [['overview', translate('overview')]]
       if (!isMain) {
@@ -1692,7 +1740,7 @@ window.__ModuleLoader__.load({
                 // 点其中一个会让另一个也显示"读取中"，看起来像卡死。
                 h(
                   Btn,
-                  { small: true, icon: 'download', disabled: busy === 'pack', onClick: () => setShowPack(true) },
+                  { small: true, icon: 'download', disabled: busy === 'pack' || packingNow, onClick: () => setShowPack(true) },
                   busy === 'pack' ? translate('loading') : translate('packWithData'),
                 ),
               )
@@ -2010,6 +2058,13 @@ window.__ModuleLoader__.load({
                           : '',
                       ),
                     ),
+                    progress.phase === 'error' && progress.error
+                      ? h(
+                          'div',
+                          { style: { fontSize: '12px', lineHeight: '1.4', wordBreak: 'break-word', maxHeight: '60px', overflow: 'hidden' } },
+                          String(progress.error),
+                        )
+                      : null,
                   ),
             ),
       )
